@@ -5,12 +5,14 @@
   --color-panel: #13161b;
   --color-panel-2: #1a1e25;
   --color-line: #262b34;
+  --color-line-strong: #3a414d;
   --color-ink: #eceef2;
   --color-muted: #9aa3b2;
   --color-accent: #f5b83d;
   --color-yes: #3ccf91;
   --color-no: #ff6b6b;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter Tight", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 html, body { background: var(--color-bg); color: var(--color-ink); }
@@ -19,3 +21,5 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 .wallet-adapter-button-trigger { background: var(--color-accent) !important; color: #111 !important; height: 38px !important; font-size: 14px !important; border-radius: 10px !important; padding: 0 14px !important; }
+
+.tnum { font-variant-numeric: tabular-nums; }

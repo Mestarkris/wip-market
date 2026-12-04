@@ -34,7 +34,7 @@ async function req<T>(path: string, init: RequestInit = {}, token?: string): Pro
 }
 
 export const api = {
-  stories: (category?: string) => req<StoryT[]>(`/stories?limit=80${category ? `&category=${category}` : ""}`),
+  stories: (category?: string) => req<StoryT[]>(`/stories?limit=150${category ? `&category=${category}` : ""}`),
   story: (id: number) => req<StoryT>(`/stories/${id}`),
   markets: (status = "live") => req<MarketT[]>(`/markets?status=${status}`),
   market: (id: number) => req<MarketDetailT>(`/markets/${id}`),

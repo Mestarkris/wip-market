@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import type { MarketT } from "../lib/api";
@@ -16,7 +17,8 @@ export function TradePanel({ m, acct }: { m: MarketT; acct: MarketAcct | undefin
   const qc = useQueryClient();
   const balances = useBalances();
   const addLeg = useSlip((s) => s.add);
-  const [side, setSide] = useState<"yes" | "no">("yes");
+  const [params] = useSearchParams();
+  const [side, setSide] = useState<"yes" | "no">(params.get("side") === "no" ? "no" : "yes");
   const [amount, setAmount] = useState(10);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);

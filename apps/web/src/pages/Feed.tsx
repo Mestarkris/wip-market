@@ -1,47 +1,138 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { api, type MarketT, type StoryT } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
-import { ago } from "../lib/format";
-import { MarketRow } from "../components/MarketCard";
-import { Card, DemoTag, Empty, StageBadge, Tag } from "../components/ui";
+import { ago, pct } from "../lib/format";
+import { LiveMarketCard, Outcome, isOpen, typeLabel, yesPrice } from "../components/MarketCard";
+import { Empty } from "../components/ui";
 
 const CATS = ["all", "crypto", "economy", "tech", "business", "entertainment", "sports"];
+const CAT_DOT: Record<string, string> = {
+  crypto: "bg-amber-400", economy: "bg-sky-400", tech: "bg-violet-400", business: "bg-emerald-400",
+  entertainment: "bg-pink-400", sports: "bg-orange-400", politics: "bg-red-400", science: "bg-teal-400",
+};
+
+type Mkt = MarketT & { story: NonNullable<MarketT["story"]> };
+
+function SectionHead({ title, note, children }: { title: string; note?: string; children?: React.ReactNode }) {
+  return (
+    <div className="mb-3 mt-10 flex flex-wrap items-end gap-x-3 gap-y-2 first:mt-0">
+      <h2 className="font-display text-xl font-bold">{title}</h2>
+      {note && <span className="pb-0.5 text-sm text-muted">{note}</span>}
+      {children && <div className="ml-auto">{children}</div>}
+    </div>
+  );
+}
+
+function WireRow({ s, live }: { s: StoryT; live?: Mkt }) {
+  return (
+    <li>
+      <Link to={`/story/${s.id}`} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-panel-2">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${CAT_DOT[s.category] ?? "bg-zinc-400"}`} aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 font-medium leading-snug group-hover:text-accent sm:line-clamp-1">{s.title}</p>
+          <p className="mt-0.5 text-xs text-muted">
+            <span className="capitalize">{s.category}</span>
+            {s.stage === "RUMOUR" && <span className="text-amber-300"> · unconfirmed</span>}
+            {s.outlets.length > 0 && <> · {s.outlets.length > 1 ? `${s.outlets.length} outlets` : s.outlets[0]}</>}
+            {" · "}{ago(s.updated_at)}
+          </p>
+        </div>
+        {live ? (
+          <span className="tnum shrink-0 rounded-lg bg-yes/12 px-2 py-1 text-xs font-semibold text-yes">Market {pct(yesPrice(live))}</span>
+        ) : s.outlets.length >= 2 ? (
+          <span className="hidden shrink-0 text-xs text-muted sm:block">{s.outlets.length} sources</span>
+        ) : null}
+      </Link>
+    </li>
+  );
+}
 
 export function Feed() {
   const [cat, setCat] = useState("all");
-  const [onlyMarkets, setOnlyMarkets] = useState(true);
-  const stories = useQuery({ queryKey: ["stories", cat], queryFn: () => api.stories(cat === "all" ? undefined : cat), refetchInterval: 30_000 });
-  const list = (stories.data ?? []).filter((s) => !onlyMarkets || s.markets.length > 0);
-  const onchain = useOnchainMarkets(list.flatMap((s) => s.markets.map((m) => m.onchain_pubkey)));
+  const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: 30_000 });
+  const all = useMemo(() => stories.data ?? [], [stories.data]);
+
+  const markets: Mkt[] = useMemo(() => all.flatMap((s) => s.markets.map((m) => ({
+    ...m, story: { id: s.id, title: s.title, category: s.category, stage: s.stage } }))), [all]);
+  const live = markets.filter(isOpen).sort((a, b) => +new Date(a.close_time) - +new Date(b.close_time));
+  const upcoming = markets.filter((m) => m.status === "approved" || m.status === "locked");
+  const settled = markets.filter((m) => !isOpen(m) && (m.resolution || m.status === "live"))
+    .sort((a, b) => +new Date(b.close_time) - +new Date(a.close_time)).slice(0, 6);
+  const onchain = useOnchainMarkets(live.map((m) => m.onchain_pubkey));
+
+  const news = all.filter((s) => !s.is_demo && (cat === "all" || s.category === cat))
+    .sort((a, b) => b.outlets.length - a.outlets.length || +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 25);
+  const liveByStory = new Map(live.map((m) => [m.story_id, m]));
+  const outletCount = new Set(all.flatMap((s) => s.outlets)).size;
+
+  if (stories.isLoading) return <p className="text-muted">Loading…</p>;
+  if (stories.isError) return <Empty title="Can't reach the news engine">It may be restarting. This page retries every 30 seconds.</Empty>;
 
   return (
     <div>
-      <section className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">The news breaks, the market opens.</h1>
-        <p className="mt-2 max-w-2xl text-muted">Every major story becomes a live market in minutes. Follow a storyline, bet on what happens next, and cash out any time.</p>
+      <section className="mb-10">
+        <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Trade the news<br className="sm:hidden" /> before it's confirmed.</h1>
+        <p className="mt-3 max-w-2xl text-lg text-muted">
+          Every rumour, leak and announcement becomes a yes/no market. Back what you think happens next, cash out any time.
+        </p>
+        <p className="tnum mt-4 text-sm text-muted">
+          <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-yes align-middle" aria-hidden />
+          {live.length} live market{live.length === 1 ? "" : "s"} · {all.filter((s) => !s.is_demo).length} stories from {outletCount} outlets
+        </p>
       </section>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {CATS.map((c) => <button key={c} onClick={() => setCat(c)} className={`rounded-full px-3 py-1 text-sm capitalize ${cat === c ? "bg-accent text-black" : "bg-panel-2 text-muted hover:text-ink"}`}>{c}</button>)}
-        <label className="ml-auto flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={onlyMarkets} onChange={(e) => setOnlyMarkets(e.target.checked)} /> Only stories with markets</label>
-      </div>
-      {stories.isLoading ? <p className="text-muted">Loading stories…</p> : stories.isError ? <Empty title="Can't reach the news engine">Start it with <code>npm run engine</code>.</Empty> :
-        list.length === 0 ? <Empty title="No markets yet">New stories are turned into markets as soon as they're approved. Untick the filter to see all incoming news.</Empty> : (
+
+      <SectionHead title="Live markets" note="Trade with test USDC on Solana devnet" />
+      {live.length === 0 ? (
+        <Empty title="No market is open right now">New ones open when a story is approved. Meanwhile, see what's breaking below.</Empty>
+      ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {list.map((s) => (
-            <Card key={s.id}>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                <StageBadge stage={s.stage} /><Tag>{s.category}</Tag>{s.is_demo && <DemoTag />}
-                <span>{s.article_count} report{s.article_count === 1 ? "" : "s"} · {s.outlets.slice(0, 3).join(", ")}</span>
-                <span className="ml-auto">{ago(s.updated_at)}</span>
-              </div>
-              <Link to={`/story/${s.id}`} className="mt-2 block text-lg font-semibold leading-snug hover:text-accent">{s.title}</Link>
-              <div className="mt-3 space-y-2">{s.markets.slice(0, 3).map((m) => <MarketRow key={m.id} m={m} acct={m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined} />)}</div>
-              {s.markets.length === 0 && <p className="mt-3 text-sm text-muted">No market yet.</p>}
-            </Card>
+          {live.map((m) => <LiveMarketCard key={m.id} m={m} acct={m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined} />)}
+        </div>
+      )}
+
+      {upcoming.length > 0 && (
+        <>
+          <SectionHead title="Opening next" />
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+            {upcoming.map((m) => (
+              <li key={m.id}><Link to={`/market/${m.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-panel-2">
+                <span className="text-xs font-medium uppercase tracking-wide text-accent">{typeLabel(m)}</span>
+                <span className="min-w-0 flex-1 truncate">{m.question}</span>
+                <span className="shrink-0 text-xs text-muted">{m.status === "locked" ? `if parent is ${m.required_parent_outcome?.toUpperCase()}` : "opening…"}</span>
+              </Link></li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <SectionHead title="Breaking now" note="Stories carried by the most outlets first">
+        <div className="flex flex-wrap gap-1.5">
+          {CATS.map((c) => (
+            <button key={c} onClick={() => setCat(c)} aria-pressed={cat === c}
+              className={`rounded-full px-3 py-1 text-sm capitalize transition-colors ${cat === c ? "bg-ink text-bg" : "text-muted ring-1 ring-line hover:text-ink"}`}>{c}</button>
           ))}
         </div>
+      </SectionHead>
+      {news.length === 0 ? <Empty title="Nothing in this category yet" /> : (
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+          {news.map((s) => <WireRow key={s.id} s={s} live={liveByStory.get(s.id)} />)}
+        </ul>
+      )}
+
+      {settled.length > 0 && (
+        <>
+          <SectionHead title="Recently settled" />
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+            {settled.map((m) => (
+              <li key={m.id}><Link to={`/market/${m.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-panel-2">
+                <span className="min-w-0 flex-1 truncate text-muted">{m.question}</span>
+                {m.resolution ? <Outcome m={m} /> : <span className="shrink-0 text-xs text-muted">awaiting result</span>}
+              </Link></li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

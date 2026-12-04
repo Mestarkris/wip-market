@@ -37,7 +37,7 @@ export function Layout() {
       <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
           <NavLink to="/" className="flex items-center gap-2 font-bold tracking-tight">
-            <img src="/favicon.svg" alt="" className="h-7 w-7" /> WIP Market
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-7 w-7" /> <span className="font-display text-[17px]">WIP Market</span>
           </NavLink>
           <nav className="hidden gap-1 sm:flex">
             {NAV.map(([to, label]) => (
@@ -51,7 +51,7 @@ export function Layout() {
         </nav>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6 pb-28"><Outlet /></main>
-      <footer className="mx-auto max-w-5xl px-4 pb-24 text-xs text-muted">Devnet only, test USDC. Markets priced by pm-AMM on Solana.</footer>
+      <footer className="mx-auto max-w-5xl border-t border-line px-4 pt-4 pb-24 text-xs text-muted">Solana devnet · test USDC only · prices by pm-AMM · news from public RSS feeds</footer>
       <SlipDrawer />
     </div>
   );
