@@ -6,7 +6,7 @@ import { marketState } from "../lib/pm";
 import { USDC_MINT } from "../lib/config";
 import { usd } from "../lib/format";
 import { MarketRow } from "../components/MarketCard";
-import { Card, Empty } from "../components/ui";
+import { Card, Empty, PageTitle } from "../components/ui";
 
 export function Portfolio() {
   const wallet = useWallet();
@@ -14,7 +14,7 @@ export function Portfolio() {
   const markets = useQuery({ queryKey: ["markets-all"], queryFn: () => api.markets("live,proposed,final"), refetchInterval: 20_000 });
   const onchain = useOnchainMarkets(markets.data?.map((m) => m.onchain_pubkey) ?? []);
   const balances = useBalances();
-  if (!wallet) return <Empty title="Connect a wallet to see your positions"><button onClick={() => setVisible(true)} className="mt-3 rounded-xl bg-accent px-4 py-2 font-semibold text-black">Connect wallet</button></Empty>;
+  if (!wallet) return <Empty title="Connect a wallet to see your positions"><button onClick={() => setVisible(true)} className="mt-4 h-10 rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink transition-colors duration-150 hover:bg-[#f7c457]">Connect wallet</button></Empty>;
 
   const rows = (markets.data ?? []).flatMap((m) => {
     const a = m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined;
@@ -27,16 +27,17 @@ export function Portfolio() {
   });
   const total = rows.reduce((s, r) => s + r.value, 0);
   return (
-    <div className="space-y-4">
+    <div className="rise">
+      <PageTitle title="Portfolio">Your test USDC and open positions, valued at live pm-AMM prices</PageTitle>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card><p className="text-sm text-muted">Cash (test USDC)</p><p className="text-2xl font-bold">{usd(balances.data?.get(USDC_MINT) ?? 0)}</p></Card>
-        <Card><p className="text-sm text-muted">Positions value (live prices)</p><p className="text-2xl font-bold">{usd(total)}</p></Card>
+        <Card><p className="text-sm text-ink-2">Cash</p><p className="tnum mt-2 font-mono text-3xl font-medium">{usd(balances.data?.get(USDC_MINT) ?? 0)}</p><p className="mt-1 text-xs text-muted">test USDC on devnet</p></Card>
+        <Card><p className="text-sm text-ink-2">Positions</p><p className="tnum mt-2 font-mono text-3xl font-medium">{usd(total)}</p><p className="mt-1 text-xs text-muted">{rows.length} market{rows.length === 1 ? "" : "s"} at live prices</p></Card>
       </div>
-      {rows.length === 0 ? <Empty title="No positions yet">Pick a story on the feed and make your first call.</Empty> : rows.map((r) => (
-        <Card key={r.m.id}>
+      {rows.length === 0 ? <div className="mt-8"><Empty title="No positions yet">Pick a live market and take a side. Positions show up here as soon as the trade confirms.</Empty></div> : rows.map((r) => (
+        <div key={r.m.id} className="mt-4">
           <MarketRow m={r.m} acct={r.a} />
-          <p className="mt-2 text-sm text-muted">{r.yes > 0 && `${r.yes.toFixed(2)} YES `}{r.no > 0 && `${r.no.toFixed(2)} NO `}· worth {usd(r.value)} {r.claimable && <b className="text-accent">· ready to claim on the market page</b>}</p>
-        </Card>
+          <p className="tnum mt-2 px-1 font-mono text-xs text-muted">{r.yes > 0 && `${r.yes.toFixed(2)} YES `}{r.no > 0 && `${r.no.toFixed(2)} NO `}· worth {usd(r.value)}{r.claimable && <span className="text-accent"> · ready to claim on the market page</span>}</p>
+        </div>
       ))}
     </div>
   );

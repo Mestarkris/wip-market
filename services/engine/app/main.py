@@ -267,7 +267,7 @@ def manual_market(body: ManualMarketIn, db: Session = Depends(get_db)):
     """Create a story + approved market by hand (labeled DEMO by default) for demos and testing."""
     from .rules import short_name
     src = get_or_create_source(db, body.source_handle)
-    s = Story(title=body.story_title, category=body.category, stage="RUMOUR", first_source_id=src.id,
+    s = Story(title=body.story_title, category=body.category, stage="RUMOUR" if body.template == "CONFIRMATION" else "DEVELOPING", first_source_id=src.id,
               is_demo=body.is_demo, analyzed_article_count=1)
     db.add(s)
     db.flush()

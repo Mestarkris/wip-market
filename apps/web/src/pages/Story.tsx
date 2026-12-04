@@ -1,41 +1,95 @@
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, CircleCheck, CircleDot, ExternalLink, FileText, Flag, Scale, Unlock, type LucideIcon } from "lucide-react";
 import { api } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
-import { ago } from "../lib/format";
+import { clock, outlet } from "../lib/format";
 import { MarketRow } from "../components/MarketCard";
-import { Card, DemoTag, StageBadge, Tag } from "../components/ui";
+import { Card, DemoTag, Empty, Skeleton, STAGE_LABEL } from "../components/ui";
 
-const ICON: Record<string, string> = { article: "📰", stage: "⇢", market: "◎", proposed: "⚖", resolved: "✔", unlocked: "🔓", disputed: "⚠" };
+const ICON: Record<string, LucideIcon> = {
+  article: FileText, stage: CircleDot, market: CircleDot, proposed: Scale, resolved: CircleCheck, unlocked: Unlock, disputed: Flag,
+};
+const STAGES = ["RUMOUR", "CONFIRMED", "DEVELOPING", "RESOLVED"];
 
 export function Story() {
   const id = Number(useParams().id);
   const story = useQuery({ queryKey: ["story", id], queryFn: () => api.story(id), refetchInterval: 20_000 });
   const onchain = useOnchainMarkets(story.data?.markets.map((m) => m.onchain_pubkey) ?? []);
-  if (!story.data) return <p className="text-muted">{story.isError ? "Story not found." : "Loading…"}</p>;
+  if (story.isError) return <Empty title="Story not found">It may have been merged into another storyline. <Link to="/" className="underline underline-offset-2">Back to markets</Link></Empty>;
+  if (!story.data) return <Skeleton rows={4} />;
   const s = story.data;
-  const stages = ["RUMOUR", "CONFIRMED", "DEVELOPING", "RESOLVED"];
+  const at = STAGES.indexOf(s.stage);
+  const articles = [...(s.articles ?? [])].reverse();
+  const src = s.first_source;
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-      <div>
-        <div className="flex flex-wrap items-center gap-2"><StageBadge stage={s.stage} /><Tag>{s.category}</Tag>{s.is_demo && <DemoTag />}</div>
-        <h1 className="mt-2 text-2xl font-bold leading-tight">{s.title}</h1>
-        <ol className="mt-4 flex gap-1" aria-label="Story stage">
-          {stages.map((st, i) => <li key={st} className={`flex-1 rounded-md py-1 text-center text-xs ${i <= stages.indexOf(s.stage) ? "bg-accent/20 text-accent" : "bg-panel-2 text-muted"}`}>{st.toLowerCase()}</li>)}
-        </ol>
-        <h2 className="mt-6 mb-3 font-semibold">Markets on this storyline</h2>
-        <div className="space-y-2">{s.markets.length ? s.markets.map((m) => <MarketRow key={m.id} m={m} acct={m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined} />) : <p className="text-sm text-muted">No approved markets yet.</p>}</div>
-        {s.first_source && <p className="mt-4 text-sm text-muted">First reported by <b className="text-ink">{s.first_source.handle}</b> · reliability {Math.round(s.first_source.score * 100)}% ({s.first_source.correct}/{s.first_source.calls} calls)</p>}
-      </div>
-      <Card>
-        <h2 className="mb-3 font-semibold">Timeline</h2>
-        <ol className="space-y-3">
-          {[...(s.events ?? [])].reverse().map((e, i) => (
-            <li key={i} className="flex gap-3 text-sm">
-              <span className="w-5 shrink-0 text-center" aria-hidden>{ICON[e.kind] ?? "•"}</span>
-              <div><p>{e.url ? <a href={e.url} target="_blank" rel="noreferrer" className="hover:text-accent">{e.text}</a> : e.text}</p><p className="text-xs text-muted">{ago(e.at)}</p></div>
+    <div className="rise grid gap-8 lg:grid-cols-[1fr_360px]">
+      <div className="min-w-0">
+        <Link to="/" className="inline-flex items-center gap-2 text-sm text-ink-2 transition-colors duration-150 hover:text-ink">
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden /> Markets
+        </Link>
+        <div className="mt-6 flex items-center gap-3 text-sm text-ink-2"><span className="capitalize">{s.category}</span>{s.is_demo && <DemoTag />}</div>
+        <h1 className="mt-3 text-3xl font-medium leading-tight tracking-[-0.01em]">{s.title}</h1>
+
+        <ol className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs" aria-label="Story stage">
+          {STAGES.map((st, i) => (
+            <li key={st} className="flex items-center gap-2" aria-current={i === at ? "step" : undefined}>
+              <span className={i === at ? "text-accent" : i < at ? "text-ink-2" : "text-muted/60"}>{STAGE_LABEL[st]}</span>
+              {i < STAGES.length - 1 && <span className="text-muted/60" aria-hidden>→</span>}
             </li>
           ))}
+        </ol>
+
+        <section className="mt-10">
+          <h2 className="mb-3 font-medium">Questions on this story</h2>
+          {s.markets.length ? (
+            <div className="space-y-2">{s.markets.map((m) => <MarketRow key={m.id} m={m} acct={m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined} />)}</div>
+          ) : <p className="text-ink-2">No question has been approved for this story yet</p>}
+          {src && (
+            <p className="mt-4 text-sm text-ink-2">
+              First reported by <span className="text-ink">{outlet(src.handle)}</span>
+              {src.calls > 0 ? <> · right on {src.correct} of {src.calls} graded calls</> : <> · no graded calls yet</>}
+            </p>
+          )}
+        </section>
+
+        {articles.length > 0 && (
+          <section className="mt-10">
+            <h2 className="mb-3 font-medium">Coverage <span className="tnum font-mono text-sm text-muted">{articles.length}</span></h2>
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+              {articles.map((a) => (
+                <li key={a.id}>
+                  <a href={a.url} target="_blank" rel="noreferrer" className="group grid grid-cols-[1fr_16px] gap-4 px-5 py-4 transition-colors duration-150 hover:bg-panel-2">
+                    <div className="min-w-0">
+                      <p className="font-medium leading-snug transition-colors duration-150 group-hover:text-accent">{a.title}</p>
+                      {a.summary && <p className="mt-1 line-clamp-2 text-sm text-ink-2">{a.summary.replace(/<[^>]+>/g, "")}</p>}
+                      <p className="tnum mt-2 font-mono text-xs text-muted">{outlet(a.outlet)} · {clock(a.published_at)}</p>
+                    </div>
+                    <ExternalLink size={16} strokeWidth={1.5} className="mt-1 text-muted" aria-hidden />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      <Card className="self-start lg:sticky lg:top-24">
+        <h2 className="font-medium">Timeline</h2>
+        <ol className="mt-5 space-y-4">
+          {[...(s.events ?? [])].reverse().map((e, i) => {
+            const Icon = ICON[e.kind] ?? CircleDot;
+            return (
+              <li key={i} className="grid grid-cols-[16px_1fr] gap-3 text-sm">
+                <Icon size={16} strokeWidth={1.5} className="mt-0.5 text-muted" aria-hidden />
+                <div>
+                  <p className="text-ink-2">{e.url ? <a href={e.url} target="_blank" rel="noreferrer" className="transition-colors duration-150 hover:text-ink">{e.text}</a> : e.text}</p>
+                  <p className="tnum mt-1 font-mono text-xs text-muted">{clock(e.at)}</p>
+                </div>
+              </li>
+            );
+          })}
         </ol>
       </Card>
     </div>
