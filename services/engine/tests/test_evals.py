@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.db import Article, Source, Story, utcnow
-from app.drafting import analyze_with_claude
+from app.drafting import analyze_with_model as analyze_with_claude
 
 CASES = json.loads((Path(__file__).parent.parent / "evals" / "golden.json").read_text())
 

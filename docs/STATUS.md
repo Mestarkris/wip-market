@@ -1,24 +1,28 @@
-# Status: 4 Dec 2026 (end of build day 1)
+# Status: 4 Dec 2026 (end of build day 1, evening)
 
 ## Works (verified)
-- Engine: ingest from live RSS (177 articles → 153 stories in one cycle), clustering, ethics block, heuristic
-  drafting, approval, optimistic resolution with dispute window, follow-up unlock, source scoring. 12 tests pass.
+- Engine: ingest from live RSS, clustering, ethics block, approval, optimistic resolution with dispute window,
+  follow-up unlock, source scoring. 18 tests pass.
+- **Free by default:** no paid service anywhere. Rules drafter v2 (confirmation for rumour events, deadline
+  follow-ups for "X to do Y" stories, CoinGecko price markets), price markets resolve themselves from CoinGecko,
+  optional free OpenAI-compatible LLM (Gemini free key, Groq, OpenRouter :free, Ollama). Claude is opt-in only.
+- Live check: CoinGecko price lookup works (BTC 48,026 → 50,500 threshold); engine reports `drafter: rules`.
 - Keeper on devnet: created markets #7, #8, #9 on pm-AMM; trade moved YES 39% → 50%; resolved #7 YES on-chain;
   follow-up #8 unlocked and opened automatically.
 - Blinks: GET metadata + POST transaction; the transaction simulates successfully on devnet.
-- Web app: type-checks and builds (Vite). Trades use on-chain simulation for slippage.
+- Web app: type-checks and builds.
 
 ## Not yet verified
-- Web UI in a real browser with a wallet (Chrome automation was unreachable from this session).
-- Claude drafting and AI resolution against the live API (no Claude credentials on this machine yet).
+- Web UI in a real browser with a wallet (the connected Chrome can't reach this machine's localhost, and there
+  is no local browser).
+- The free LLM path against a real endpoint (tested with a mocked endpoint; needs a free `LLM_API_KEY`).
 
 ## Needed from you
-- Claude credentials: `ant auth login` (or `ANTHROPIC_API_KEY`) to switch drafting from heuristic to Claude.
-- Devnet SOL for the keeper `FacFLvNU4JH8sQrmYffwg3gECgoas3e4igSwqeAAhmFe` (each market costs ~0.028 SOL;
-  ~0.09 SOL left). Get it at https://faucet.solana.com.
-- Hosting: Vercel (web), Railway/Render/Fly (engine + keeper), a Helius devnet RPC URL, optional Neon Postgres.
+- Devnet SOL for the keeper `FacFLvNU4JH8sQrmYffwg3gECgoas3e4igSwqeAAhmFe` (~0.087 SOL left, ~3 markets;
+  each costs ~0.028). Free at https://faucet.solana.com. The pm-AMM faucet now sends only mUSDC.
+- Optional: a free Gemini key from https://aistudio.google.com/apikey in `.env` as `LLM_API_KEY`.
 
 ## Next
-1. Test the UI with Phantom; fix anything visual.
-2. Run Claude drafting on live news; tune the prompt with the eval set (services/engine/evals).
-3. Deploy; make Blinks public (needs an HTTPS URL); record the demo video.
+1. Test the UI with Phantom at http://127.0.0.1:4173; fix anything visual.
+2. Free deploy (docs/HOSTING.md): Vercel Hobby for web, Cloudflare quick tunnels for engine and Blinks.
+3. Record the demo video before 8 Dec, 4pm ET.

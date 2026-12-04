@@ -14,18 +14,24 @@ designs, AMMs, resolution and oracles, tools for creating markets). Devnet only,
 ## What works today
 - **News → storylines:** RSS from 14 outlets across crypto, economy, tech, entertainment and sports. Articles
   are grouped into stories, harmful topics (death, violence, disasters, minors…) are blocked in code.
-- **AI market drafting:** Claude Opus 5.5 reads each story and drafts 0–3 markets from fixed templates
-  (confirmation, deadline, price threshold), with rules, a named resolution source, a deadline and opening
-  odds. Single-source stories may only get confirmation markets. Without a Claude key, a conservative heuristic
-  drafts confirmation markets only.
+- **Market drafting, free by default:** each story gets 0–3 drafts from fixed templates (confirmation,
+  deadline, price threshold), with rules, a named resolution source, a deadline and opening odds.
+  Single-source stories may only get confirmation markets. Three interchangeable drafters:
+  - **Rules (default, no key, no cost):** rumour headlines → confirmation market; "X to do Y" carried by 2+
+    outlets → deadline market (as a follow-up of the confirmation); crypto stories → price market priced from
+    the free CoinGecko API. Opinion and "how/why" pieces are skipped.
+  - **Free LLM (optional):** any OpenAI-compatible endpoint, e.g. a free Gemini API key, Groq, OpenRouter
+    `:free` models, or a local Ollama model.
+  - **Claude (optional, paid):** only when `LLM_PROVIDER=claude`.
 - **Human approval → on-chain:** an admin approves drafts; the keeper opens each as a pm-AMM market seeded
   with liquidity.
 - **Trading:** buy YES/NO, see "$10 → $X if YES wins", cash out at the live price, claim after resolution.
   Slippage limits come from an on-chain simulation of the exact trade.
 - **Story Slip:** up to 5 legs from different storylines, placed with one wallet approval. Same-story legs are
   blocked because they move together.
-- **Optimistic resolution:** an AI resolver (Claude + web search) or admin proposes an outcome with evidence →
-  10-minute public dispute window → final → keeper settles on pm-AMM.
+- **Optimistic resolution:** price markets settle themselves from CoinGecko; other markets are proposed by the
+  admin or by the AI resolver (free Google News search + the configured LLM) with evidence → 10-minute public
+  dispute window → final → keeper settles on pm-AMM.
 - **Follow-up markets:** unlock and open automatically when the parent resolves the right way.
 - **Source reliability leaderboard:** confirmation markets grade the outlet or account that broke the story.
 - **Blinks:** every market has a Solana Action (`/api/actions/market/:id`) so it can be traded from a post on X.
@@ -33,7 +39,7 @@ designs, AMMs, resolution and oracles, tools for creating markets). Devnet only,
 ## Architecture
 ```
 services/engine (Python, FastAPI)        packages/keeper (TypeScript)            pm-AMM on Solana devnet
- RSS ingest → cluster → Claude draft  ──▶  creates approved markets      ──────▶  GV1FMGHRY…N16y
+ RSS ingest → cluster → draft (rules/LLM)──▶  creates approved markets      ──────▶  GV1FMGHRY…N16y
  approval queue, resolution, sources      resolves finalized markets               markets, swaps, payouts
  REST API  ◀───── price snapshots ─────   Blinks server (:8787)
       ▲
@@ -57,8 +63,10 @@ npm run keeper:keygen        # prints the keeper address; fund it with devnet SO
 ```bash
 curl -X POST https://pm-amm-devnet.vercel.app/api/faucet -H 'content-type: application/json' -d '{"wallet":"<KEEPER_ADDRESS>"}'
 ```
+Optional free AI drafting (rules mode works without it): get a free key at https://aistudio.google.com/apikey and
+put it in the repo-root `.env` (copied from `.env.example`) or your shell:
 ```bash
-ant auth login               # optional: enables Claude drafting and AI resolution (or set ANTHROPIC_API_KEY)
+export LLM_API_KEY=your-gemini-key
 ```
 Then, in three terminals:
 ```bash
@@ -70,7 +78,21 @@ npm run keeper               # creates/resolves markets, Blinks on :8787
 ```bash
 npm run web                  # http://127.0.0.1:5173
 ```
-Admin page token defaults to `dev-admin` (set `ADMIN_TOKEN`). Copy `.env.example` for all settings.
+Admin page token defaults to `dev-admin` (set `ADMIN_TOKEN`). Copy `.env.example` to `.env` (repo root) for all
+settings; the engine and keeper both read it.
+
+## Everything here is free
+| Piece | Free option | Notes |
+|---|---|---|
+| Drafting | rules mode (default) | or a free Gemini/Groq/OpenRouter key, or local Ollama |
+| Resolution research | Google News RSS search | price markets use CoinGecko |
+| Chain | Solana devnet + pm-AMM faucet | SOL: https://faucet.solana.com |
+| RPC | public devnet RPC | or a free Helius devnet key |
+| Database | SQLite file | or Neon free Postgres |
+| Web hosting | Vercel Hobby / Cloudflare Pages | static Vite build (`npm run web:build`) |
+| Engine + keeper | your own machine + Cloudflare quick tunnel | `cloudflared tunnel --url http://localhost:8000` gives a free HTTPS URL, no account; Render free tier also works but sleeps when idle |
+
+See [docs/HOSTING.md](docs/HOSTING.md) for the step-by-step.
 
 ## Tests
 ```bash
@@ -79,7 +101,8 @@ npm run engine:test
 
 ## Built during the hackathon
 Everything in this repository was written during the hackathon (December 2026). External pieces: pm-AMM
-program and `@pm-amm/sdk` (PREDICT/Spark, MIT), Solana wallet adapter, Claude API.
+program and `@pm-amm/sdk` (PREDICT/Spark, MIT), Solana wallet adapter, CoinGecko and Google News RSS
+(free, no key), optional OpenAI-compatible or Claude API.
 
 ## Hackathon resources used
 pm-AMM (PREDICT) is the pricing and settlement engine for every market.

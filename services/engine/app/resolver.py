@@ -1,12 +1,14 @@
 """Optimistic resolution: propose with evidence -> dispute window -> final -> keeper resolves on-chain."""
 import logging
+import re
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import llm
-from .config import DISPUTE_WINDOW_SECS, claude_enabled
+from . import prices
+from .config import DISPUTE_WINDOW_SECS, llm_provider
 from .db import Market, Resolution, StoryEvent, utcnow
 from .schemas import ResolutionOut
 
@@ -39,15 +41,38 @@ def ai_propose(db: Session, market: Market) -> Resolution | None:
               .replace("{question}", market.question).replace("{rules_text}", market.rules_text)
               .replace("{resolution_source}", market.resolution_source)
               .replace("{close_time}", market.close_time.isoformat(timespec="minutes")))
-    notes, urls = llm.research(prompt)
+    notes, urls = llm.research(prompt, query=_search_query(market.question))
+    if not notes.strip():
+        return None
     out: ResolutionOut = llm.parse(
-        f"Convert these research notes into the final answer.\n\nQuestion: {market.question}\nRules: "
+        f"Today is {utcnow():%Y-%m-%d %H:%M} UTC. Using ONLY these research notes, answer the market. "
+        f"Say 'unclear' unless the notes clearly settle it.\n\nQuestion: {market.question}\nRules: "
         f"{market.rules_text}\n\nNotes:\n{notes}\n\nURLs seen:\n" + "\n".join(urls), ResolutionOut, effort="low")
     if out.outcome == "unclear" or out.confidence < MIN_CONFIDENCE:
         log.info("market %s unclear (%s, %.2f)", market.id, out.outcome, out.confidence)
         return None
     return propose(db, market, out.outcome, out.confidence, out.evidence_urls or urls[:5], out.reasoning_summary,
                    "ai-resolver")
+
+
+def _search_query(question: str) -> str:
+    q = re.sub(r"\bby \d{1,2} \w+ \d{4}\b|\?|^Will\s+", " ", question, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", q).strip()[:150]
+
+
+def price_propose(db: Session, market: Market) -> Resolution | None:
+    """PRICE_THRESHOLD markets resolve from the free CoinGecko price, no model needed."""
+    spec = prices.parse_spec(market.resolution_source)
+    if not spec:
+        return None
+    coin, op, threshold = spec
+    price = prices.spot_usd(coin)
+    if price is None:
+        return None
+    yes = price >= threshold if op == ">=" else price <= threshold
+    return propose(db, market, "yes" if yes else "no", 0.99, [prices.source_url(coin)],
+                   f"CoinGecko {coin}/USD was {price:,.2f} at check time; threshold {op} {threshold:,.2f}.",
+                   "price-resolver")
 
 
 def dispute(db: Session, market: Market, reason: str) -> Resolution:
@@ -106,13 +131,15 @@ def run_resolution_cycle(db: Session) -> dict:
     now = utcnow()
     stats = {"proposed": 0, "finalized": 0}
     due = db.scalars(select(Market).where(Market.status == "live", Market.close_time <= now)).all()
-    if claude_enabled():
-        for m in due:
-            try:
-                if ai_propose(db, m):
-                    stats["proposed"] += 1
-            except Exception as exc:
-                log.warning("resolver failed for market %s: %s", m.id, exc)
+    ai_on = llm_provider() != "none"
+    for m in due:
+        try:
+            if m.template == "PRICE_THRESHOLD" and price_propose(db, m):
+                stats["proposed"] += 1
+            elif ai_on and m.template != "PRICE_THRESHOLD" and ai_propose(db, m):
+                stats["proposed"] += 1
+        except Exception as exc:
+            log.warning("resolver failed for market %s: %s", m.id, exc)
     pending = db.scalars(select(Resolution).where(Resolution.final.is_(False), Resolution.disputed.is_(False),
                                                   Resolution.dispute_until <= now)).all()
     for r in pending:

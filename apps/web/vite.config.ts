@@ -6,4 +6,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   define: { "process.env": {} },
   server: { port: 5173 },
+  // one bundle on purpose: the Buffer polyfill must run before web3.js; ~1 MB is mostly web3.js + wallet adapter
+  build: { chunkSizeWarningLimit: 1200 },
 });

@@ -13,7 +13,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from . import resolver
-from .config import ADMIN_TOKEN, CORS_ORIGINS, INGEST_INTERVAL_SECS, KEEPER_TOKEN, claude_enabled
+from .config import ADMIN_TOKEN, CORS_ORIGINS, INGEST_INTERVAL_SECS, KEEPER_TOKEN, llm_provider
 from .db import Market, PriceSnapshot, SessionLocal, Source, Story, StoryEvent, init_db, utcnow
 from .drafting import draft_for_story
 from .ingest import get_or_create_source
@@ -80,7 +80,7 @@ def _market(db: Session, market_id: int) -> Market:
 # ---------- public ----------
 @app.get("/health")
 def health():
-    return {"ok": True, "claude": claude_enabled()}
+    return {"ok": True, "drafter": llm_provider() if llm_provider() != "none" else "rules"}
 
 
 @app.get("/stories")
@@ -208,9 +208,13 @@ def admin_propose(market_id: int, body: ProposeIn, db: Session = Depends(get_db)
 
 @app.post("/admin/markets/{market_id}/ai-propose", dependencies=[Depends(admin)])
 def admin_ai_propose(market_id: int, db: Session = Depends(get_db)):
-    if not claude_enabled():
-        raise HTTPException(400, "Claude is not configured")
-    r = resolver.ai_propose(db, _market(db, market_id))
+    m = _market(db, market_id)
+    if m.template == "PRICE_THRESHOLD":
+        r = resolver.price_propose(db, m)
+    elif llm_provider() == "none":
+        raise HTTPException(400, "No AI configured: set LLM_API_KEY (free Gemini key) or propose manually")
+    else:
+        r = resolver.ai_propose(db, m)
     return resolution_out(r) if r else {"outcome": "unclear"}
 
 

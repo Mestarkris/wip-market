@@ -31,11 +31,19 @@ propose (AI with web search, or admin) -> dispute window (10 min on devnet) -> f
 ## D6. Vite + React instead of Next.js
 The build machine has 1 GB of RAM; Vite builds within it. The app is a static SPA (deployable to Vercel).
 
-## D7. Claude model and calls
-Claude Opus 5.5 (`claude-opus-5-5`) through the official `anthropic` SDK: structured outputs
-(`beta.messages.parse` + Pydantic), server-side refusal fallbacks (`fallbacks: "default"`), and the
-`web_search_20260209` server tool for resolution research. Without credentials the engine falls back to a
-conservative heuristic drafter (CONFIRMATION markets only) so the pipeline still runs.
+## D7. Models: free by default, Claude optional
+Requirement: everything must run at zero cost. `LLM_PROVIDER=auto` (default) never picks a paid API:
+- no key → **rules drafter** (`heuristic@v2`): confirmation markets for rumour-event headlines, deadline
+  follow-ups for "X to do Y" stories with 2+ outlets, price markets from the free CoinGecko API;
+- `LLM_API_KEY` (or a localhost `LLM_BASE_URL`) → any **OpenAI-compatible** chat endpoint. Defaults to
+  Gemini's free tier (`gemini-2.5-flash`); Groq, OpenRouter `:free` and Ollama work by changing the URL and
+  model. Output is validated against the same Pydantic models, with one repair retry. Resolution research uses
+  the free Google News RSS search instead of a paid search tool.
+- `LLM_PROVIDER=claude` → Claude Opus 5.5 via the `anthropic` SDK (structured outputs, refusal fallbacks,
+  `web_search_20260209`). Paid, opt-in only.
+If a free endpoint rate-limits or fails, drafting falls back to rules for that story. PRICE_THRESHOLD markets
+resolve from CoinGecko with no model at all; their rule is stored in `resolution_source`, e.g.
+`(bitcoin >= 103000)`.
 
 ## D8. Clustering without embeddings
 Title-token overlap (dependency-free) groups articles into stories; Claude refines title/stage/category.
