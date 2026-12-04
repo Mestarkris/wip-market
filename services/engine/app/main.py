@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from . import resolver
 from .config import ADMIN_TOKEN, CORS_ORIGINS, INGEST_INTERVAL_SECS, KEEPER_TOKEN, llm_provider
@@ -86,7 +86,10 @@ def health():
 @app.get("/stories")
 def list_stories(category: str | None = None, limit: int = 50, with_markets_only: bool = False,
                  db: Session = Depends(get_db)):
-    q = select(Story).where(Story.status == "active").order_by(desc(Story.updated_at)).limit(min(limit, 200))
+    q = (select(Story).where(Story.status == "active").order_by(desc(Story.updated_at)).limit(min(limit, 200))
+         .options(selectinload(Story.articles), selectinload(Story.first_source),   # avoid one query per story
+                  selectinload(Story.markets).selectinload(Market.claim_source),
+                  selectinload(Story.markets).selectinload(Market.resolution)))
     if category:
         q = q.where(Story.category == category)
     stories = [story_out(s) for s in db.scalars(q).all()]

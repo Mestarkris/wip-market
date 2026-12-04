@@ -13,6 +13,29 @@ const CAT_DOT: Record<string, string> = {
   entertainment: "bg-pink-400", sports: "bg-orange-400", politics: "bg-red-400", science: "bg-teal-400",
 };
 
+const STEPS = [
+  ["News comes in", "We read 14 outlets around the clock and group reports about the same event into one storyline."],
+  ["A market opens", "Each storyline gets a clear yes/no question with a deadline and a named source that settles it."],
+  ["You take a side", "Buy YES or NO. Prices move with every trade, so you can cash out early or hold until it settles."],
+] as const;
+
+function HowItWorks() {
+  return (
+    <aside className="rounded-2xl border border-dashed border-line p-5">
+      <h3 className="font-display text-lg font-semibold">How it works</h3>
+      <ol className="mt-4 space-y-4">
+        {STEPS.map(([t, d], i) => (
+          <li key={t} className="flex gap-3">
+            <span className="tnum flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-panel-2 text-xs font-semibold text-accent">{i + 1}</span>
+            <div><p className="font-medium">{t}</p><p className="mt-0.5 text-sm text-muted">{d}</p></div>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-4 text-xs text-muted">Free to try: connect a Solana wallet on devnet and tap “get test USDC”.</p>
+    </aside>
+  );
+}
+
 type Mkt = MarketT & { story: NonNullable<MarketT["story"]> };
 
 function SectionHead({ title, note, children }: { title: string; note?: string; children?: React.ReactNode }) {
@@ -41,8 +64,6 @@ function WireRow({ s, live }: { s: StoryT; live?: Mkt }) {
         </div>
         {live ? (
           <span className="tnum shrink-0 rounded-lg bg-yes/12 px-2 py-1 text-xs font-semibold text-yes">Market {pct(yesPrice(live))}</span>
-        ) : s.outlets.length >= 2 ? (
-          <span className="hidden shrink-0 text-xs text-muted sm:block">{s.outlets.length} sources</span>
         ) : null}
       </Link>
     </li>
@@ -89,6 +110,7 @@ export function Feed() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {live.map((m) => <LiveMarketCard key={m.id} m={m} acct={m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined} />)}
+          {live.length % 2 === 1 && <HowItWorks />}
         </div>
       )}
 
