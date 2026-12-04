@@ -1,0 +1,16 @@
+{
+  "name": "wip-market",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "engine": "cd services/engine && uv run uvicorn app.main:app --port 8000",
+    "engine:test": "cd services/engine && uv run pytest -q",
+    "keeper": "npm run -w @wip/keeper start",
+    "keeper:keygen": "cd packages/keeper && npx tsx src/genkey.ts ../../.keys/keeper.json",
+    "web": "npm run -w @wip/web dev",
+    "web:build": "npm run -w @wip/web build"
+  }
+}

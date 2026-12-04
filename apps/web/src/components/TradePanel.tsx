@@ -1,0 +1,111 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useWalletModal } from "@solana/wallet-adapter-react-ui";
+import type { MarketT } from "../lib/api";
+import { claim, errorText, marketState, placeLegs, quoteBuy, sellShares, type MarketAcct } from "../lib/pm";
+import { useBalances, useWallet } from "../lib/hooks";
+import { explorerTx, USDC_MINT } from "../lib/config";
+import { pct, usd } from "../lib/format";
+import { useSlip } from "../lib/slip";
+
+const PRESETS = [5, 10, 25, 50];
+
+export function TradePanel({ m, acct }: { m: MarketT; acct: MarketAcct | undefined }) {
+  const wallet = useWallet();
+  const { setVisible } = useWalletModal();
+  const qc = useQueryClient();
+  const balances = useBalances();
+  const addLeg = useSlip((s) => s.add);
+  const [side, setSide] = useState<"yes" | "no">("yes");
+  const [amount, setAmount] = useState(10);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);
+
+  if (!m.onchain_pubkey || !acct) return <p className="text-sm text-muted">This market is not open for trading yet.</p>;
+  const st = marketState(acct);
+  const yesBal = balances.data?.get(st.yesMint.toBase58()) ?? 0;
+  const noBal = balances.data?.get(st.noMint.toBase58()) ?? 0;
+  const usdcBal = balances.data?.get(USDC_MINT) ?? 0;
+  const expired = st.endTs <= Date.now() / 1000;
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["onchain"] }); qc.invalidateQueries({ queryKey: ["balances"] }); };
+
+  async function run(fn: () => Promise<string | string[]>, okText: string) {
+    setBusy(true); setMsg(null);
+    try {
+      const sig = await fn();
+      setMsg({ ok: true, text: okText, sig: Array.isArray(sig) ? sig[sig.length - 1] : sig });
+      refresh();
+    } catch (e) { setMsg({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
+  }
+
+  if (st.resolved) {
+    const won = st.winningSide === 1 ? yesBal : noBal;
+    return (
+      <div className="space-y-3">
+        <p className="text-sm">Resolved <b className={st.winningSide === 1 ? "text-yes" : "text-no"}>{st.winningSide === 1 ? "YES" : "NO"}</b>. Each winning share pays $1.</p>
+        {wallet && won > 0 && <button disabled={busy} onClick={() => run(() => claim(wallet, m.onchain_pubkey!), `Claimed ${usd(won)}`)} className="w-full rounded-xl bg-accent py-3 font-semibold text-black disabled:opacity-50">Claim {usd(won)}</button>}
+        {wallet && won === 0 && <p className="text-sm text-muted">You have no winning shares in this market.</p>}
+        <Feedback msg={msg} />
+      </div>
+    );
+  }
+
+  const q = quoteBuy(acct, side, amount || 0);
+  const price = side === "yes" ? st.yesPrice : 1 - st.yesPrice;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Outcome">
+        {(["yes", "no"] as const).map((s) => (
+          <button key={s} role="radio" aria-checked={side === s} onClick={() => setSide(s)}
+            className={`rounded-xl border py-3 text-center font-semibold ${side === s ? (s === "yes" ? "border-yes bg-yes/15 text-yes" : "border-no bg-no/15 text-no") : "border-line text-muted"}`}>
+            {s.toUpperCase()} {pct(s === "yes" ? st.yesPrice : 1 - st.yesPrice)}
+          </button>
+        ))}
+      </div>
+      <div>
+        <label htmlFor="amt" className="text-xs text-muted">Amount (test USDC)</label>
+        <input id="amt" type="number" min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))}
+          className="mt-1 w-full rounded-xl border border-line bg-panel-2 px-3 py-2.5 text-lg outline-none focus:border-accent" />
+        <div className="mt-2 flex gap-2">{PRESETS.map((v) => <button key={v} onClick={() => setAmount(v)} className="rounded-lg bg-panel-2 px-3 py-1 text-sm text-muted hover:text-ink">${v}</button>)}</div>
+      </div>
+      <div className="rounded-xl bg-panel-2 p-3 text-sm">
+        <div className="flex justify-between"><span className="text-muted">{usd(amount || 0)} → if {side.toUpperCase()} wins</span><b className="text-yes">≈ {usd(q.payoutIfWin)}</b></div>
+        <div className="mt-1 flex justify-between text-muted"><span>Now {pct(price)} · after your buy</span><span>{pct(side === "yes" ? q.priceAfterYes : 1 - q.priceAfterYes)}</span></div>
+        <div className="mt-1 flex justify-between text-muted"><span>Fee</span><span>2% (pm-AMM)</span></div>
+      </div>
+      {expired ? <p className="text-sm text-muted">Trading closed. Waiting for resolution.</p> : !wallet ? (
+        <button onClick={() => setVisible(true)} className="w-full rounded-xl bg-accent py-3 font-semibold text-black">Connect wallet to trade</button>
+      ) : (
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <button disabled={busy || amount <= 0 || amount > usdcBal}
+            onClick={() => run(() => placeLegs(wallet, [{ marketPda: m.onchain_pubkey!, side, usdc: amount }]), `Bought ${q.shares.toFixed(2)} ${side.toUpperCase()} shares`)}
+            className="rounded-xl bg-accent py-3 font-semibold text-black disabled:opacity-50">{busy ? "Confirm in wallet…" : amount > usdcBal ? "Not enough USDC" : `Buy ${side.toUpperCase()}`}</button>
+          <button disabled={busy} title="Add to Story Slip"
+            onClick={() => { const err = addLeg({ marketId: m.id, marketPda: m.onchain_pubkey!, storyId: m.story_id, question: m.question, side, usdc: amount }); if (err) setMsg({ ok: false, text: err }); }}
+            className="rounded-xl border border-line px-4 font-medium hover:border-accent">+ Slip</button>
+        </div>
+      )}
+      {wallet && (yesBal > 0 || noBal > 0) && !expired && (
+        <div className="rounded-xl border border-line p-3 text-sm">
+          <p className="text-muted">Your position (cash out anytime at the live price)</p>
+          {([["yes", yesBal], ["no", noBal]] as const).filter(([, b]) => b > 0).map(([s, b]) => (
+            <div key={s} className="mt-2 flex items-center justify-between">
+              <span>{b.toFixed(2)} {s.toUpperCase()} · worth ≈ {usd(b * (s === "yes" ? st.yesPrice : 1 - st.yesPrice) * 0.98)}</span>
+              <button disabled={busy} onClick={() => run(() => sellShares(wallet, m.onchain_pubkey!, s, b), `Cashed out ${s.toUpperCase()}`)} className="rounded-lg bg-panel-2 px-3 py-1 hover:text-accent">Cash out</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <Feedback msg={msg} />
+    </div>
+  );
+}
+
+export function Feedback({ msg }: { msg: { ok: boolean; text: string; sig?: string } | null }) {
+  if (!msg) return null;
+  return (
+    <p role="status" className={`text-sm ${msg.ok ? "text-yes" : "text-no"}`}>
+      {msg.text} {msg.sig && <a className="underline" href={explorerTx(msg.sig)} target="_blank" rel="noreferrer">View on Explorer</a>}
+    </p>
+  );
+}

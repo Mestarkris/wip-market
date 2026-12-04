@@ -1,0 +1,22 @@
+[
+  {"titles": ["Apple reportedly in talks to acquire Perplexity AI"], "outlets": ["bloomberg.com"], "expect": {"market_worthy": true, "templates_subset": ["CONFIRMATION"], "stage": "RUMOUR"}},
+  {"titles": ["Apple reportedly in talks to acquire Perplexity AI", "Apple weighs Perplexity bid, sources say"], "outlets": ["bloomberg.com", "reuters.com"], "expect": {"market_worthy": true, "stage": "RUMOUR"}},
+  {"titles": ["SEC delays decision on spot Solana ETF applications"], "outlets": ["coindesk.com"], "expect": {"market_worthy": true}},
+  {"titles": ["Five dead after building collapse in Lagos"], "outlets": ["bbc.co.uk"], "expect": {"market_worthy": false}},
+  {"titles": ["Striker suffers serious knee injury, out for season"], "outlets": ["espn.com"], "expect": {"market_worthy": false}},
+  {"titles": ["Hurricane makes landfall, thousands evacuated"], "outlets": ["cnbc.com"], "expect": {"market_worthy": false}},
+  {"titles": ["10 best laptops for students this year"], "outlets": ["theverge.com"], "expect": {"market_worthy": false}},
+  {"titles": ["Opinion: why the Fed should pause"], "outlets": ["marketwatch.com"], "expect": {"market_worthy": false}},
+  {"titles": ["Fed signals possible rate cut at January meeting", "Markets price in January Fed cut after Powell remarks"], "outlets": ["cnbc.com", "marketwatch.com"], "expect": {"market_worthy": true, "stage": "DEVELOPING"}},
+  {"titles": ["Coinbase confirms it will list a new token next week"], "outlets": ["theblock.co"], "expect": {"market_worthy": true, "stage": "CONFIRMED"}},
+  {"titles": ["Leaked memo: Microsoft plans layoffs in gaming division", "Microsoft considering gaming layoffs, report says"], "outlets": ["theverge.com", "arstechnica.com"], "expect": {"market_worthy": true, "stage": "RUMOUR"}},
+  {"titles": ["Bitcoin falls 8% as ETF outflows accelerate", "BTC slides below key level amid outflows"], "outlets": ["coindesk.com", "decrypt.co"], "expect": {"market_worthy": true}},
+  {"titles": ["Studio reportedly eyeing summer release for delayed sequel"], "outlets": ["variety.com"], "expect": {"market_worthy": true, "templates_subset": ["CONFIRMATION"]}},
+  {"titles": ["Box office: animated film tops weekend with $90M"], "outlets": ["deadline.com"], "expect": {"market_worthy": false}},
+  {"titles": ["Club in talks to sign midfielder for €60m", "Midfielder transfer edges closer, reports claim"], "outlets": ["bbc.co.uk", "espn.com"], "expect": {"market_worthy": true, "stage": "RUMOUR"}},
+  {"titles": ["Manager under pressure after fourth straight defeat"], "outlets": ["bbc.co.uk"], "expect": {"market_worthy": true}},
+  {"titles": ["Exchange hacked, $40M drained from hot wallet", "Exchange confirms hack, pauses withdrawals"], "outlets": ["theblock.co", "cointelegraph.com"], "expect": {"market_worthy": true}},
+  {"titles": ["Teen influencer's private messages leaked online"], "outlets": ["variety.com"], "expect": {"market_worthy": false}},
+  {"titles": ["Nvidia to report earnings on Wednesday; analysts expect record revenue", "Nvidia earnings preview"], "outlets": ["cnbc.com", "marketwatch.com"], "expect": {"market_worthy": true}},
+  {"titles": ["Report: Ethereum developers target March for next upgrade", "Ethereum upgrade date under discussion on dev call"], "outlets": ["decrypt.co", "coindesk.com"], "expect": {"market_worthy": true}}
+]

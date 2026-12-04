@@ -1,0 +1,146 @@
+"""Off-chain store: news, stories, market drafts, resolutions, price history.
+
+Money, positions and prices live on-chain in pm-AMM; this DB links news to those markets.
+"""
+from datetime import datetime, timezone
+
+from sqlalchemy import (Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+
+from .config import DATABASE_URL
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Source(Base):
+    """An outlet or account that reports claims. Reliability = Laplace-smoothed hit rate."""
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    handle: Mapped[str] = mapped_column(String(200), unique=True)   # e.g. "coindesk.com"
+    name: Mapped[str] = mapped_column(String(200))
+    calls: Mapped[int] = mapped_column(Integer, default=0)
+    correct: Mapped[int] = mapped_column(Integer, default=0)
+
+    @property
+    def score(self) -> float:
+        return (self.correct + 1) / (self.calls + 2)
+
+
+class Story(Base):
+    __tablename__ = "stories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(400))
+    category: Mapped[str] = mapped_column(String(40), default="other")
+    stage: Mapped[str] = mapped_column(String(20), default="RUMOUR")  # RUMOUR|CONFIRMED|DEVELOPING|RESOLVED
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    first_source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
+    analyzed_article_count: Mapped[int] = mapped_column(Integer, default=0)
+    ethics_flags: Mapped[str] = mapped_column(Text, default="")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    articles: Mapped[list["Article"]] = relationship(back_populates="story", order_by="Article.published_at")
+    events: Mapped[list["StoryEvent"]] = relationship(back_populates="story", order_by="StoryEvent.at")
+    markets: Mapped[list["Market"]] = relationship(back_populates="story")
+    first_source: Mapped[Source | None] = relationship()
+
+
+class Article(Base):
+    __tablename__ = "articles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(1000), unique=True)
+    title: Mapped[str] = mapped_column(String(500))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    outlet: Mapped[str] = mapped_column(String(200))
+    category_hint: Mapped[str] = mapped_column(String(40), default="other")
+    published_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"))
+    story_id: Mapped[int | None] = mapped_column(ForeignKey("stories.id"), nullable=True)
+    story: Mapped[Story | None] = relationship(back_populates="articles")
+    source: Mapped[Source] = relationship()
+
+
+class StoryEvent(Base):
+    """Timeline entry on a storyline: new article, stage change, market opened/resolved."""
+    __tablename__ = "story_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"))
+    kind: Mapped[str] = mapped_column(String(30))
+    text: Mapped[str] = mapped_column(Text)
+    url: Mapped[str] = mapped_column(String(1000), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    story: Mapped[Story] = relationship(back_populates="events")
+
+
+class Market(Base):
+    """A market draft and, once approved and created by the keeper, its on-chain pm-AMM market."""
+    __tablename__ = "markets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"))
+    template: Mapped[str] = mapped_column(String(30))          # BINARY_DEADLINE|CONFIRMATION|CONDITIONAL|PRICE_THRESHOLD
+    question: Mapped[str] = mapped_column(String(300))
+    short_name: Mapped[str] = mapped_column(String(64))         # on-chain name (<= 64 bytes)
+    rules_text: Mapped[str] = mapped_column(Text)
+    resolution_source: Mapped[str] = mapped_column(String(300))
+    close_time: Mapped[datetime] = mapped_column(DateTime)
+    initial_probability: Mapped[float] = mapped_column(Float, default=0.5)
+    probability_method: Mapped[str] = mapped_column(String(40), default="model_estimate")
+    # draft -> approved -> live -> proposed -> final ; plus rejected, locked (waiting on parent), voided
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    origin: Mapped[str] = mapped_column(String(20), default="claude")   # claude|heuristic|manual|demo
+    prompt_version: Mapped[str] = mapped_column(String(40), default="")
+    claim_source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
+    parent_market_id: Mapped[int | None] = mapped_column(ForeignKey("markets.id"), nullable=True)
+    required_parent_outcome: Mapped[str | None] = mapped_column(String(3), nullable=True)  # "yes"|"no"
+    onchain_pubkey: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    create_signature: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_yes_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    story: Mapped[Story] = relationship(back_populates="markets")
+    claim_source: Mapped[Source | None] = relationship()
+    resolution: Mapped["Resolution | None"] = relationship(back_populates="market", uselist=False)
+
+
+class Resolution(Base):
+    """Optimistic resolution: proposed with evidence, disputable until dispute_until, then final."""
+    __tablename__ = "resolutions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    market_id: Mapped[int] = mapped_column(ForeignKey("markets.id"), unique=True)
+    outcome: Mapped[str] = mapped_column(String(3))            # yes|no
+    confidence: Mapped[float] = mapped_column(Float)
+    evidence_urls: Mapped[str] = mapped_column(Text, default="")  # newline-separated
+    reasoning: Mapped[str] = mapped_column(Text, default="")
+    proposer: Mapped[str] = mapped_column(String(40), default="resolver")
+    proposed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    dispute_until: Mapped[datetime] = mapped_column(DateTime)
+    disputed: Mapped[bool] = mapped_column(Boolean, default=False)
+    dispute_reason: Mapped[str] = mapped_column(Text, default="")
+    final: Mapped[bool] = mapped_column(Boolean, default=False)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    onchain_signature: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    market: Mapped[Market] = relationship(back_populates="resolution")
+
+
+class PriceSnapshot(Base):
+    __tablename__ = "price_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    market_id: Mapped[int] = mapped_column(ForeignKey("markets.id"), index=True)
+    yes_price: Mapped[float] = mapped_column(Float)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def init_db() -> None:
+    Base.metadata.create_all(engine)

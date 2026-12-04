@@ -1,0 +1,12 @@
+node_modules
+.env
+.env.*
+!.env.example
+.keys/
+*.db
+__pycache__/
+.venv/
+.next/
+dist/
+*.tsbuildinfo
+.python-version
