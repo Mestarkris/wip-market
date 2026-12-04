@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
+  base: process.env.VITE_BASE || "/",   // "/wip-market/" on GitHub Pages
   plugins: [react(), tailwindcss()],
   define: { "process.env": {} },
   server: { port: 5173 },
