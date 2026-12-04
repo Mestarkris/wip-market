@@ -4,43 +4,29 @@ Everything below is free and needs no credit card. The web app is static and goe
 engine and keeper run on your own machine during the demo and judging, exposed over HTTPS with Cloudflare quick
 tunnels, which need no account.
 
-## 1. Engine and keeper on your machine
-```bash
-cp .env.example .env          # then edit ADMIN_TOKEN and KEEPER_TOKEN
-```
-```bash
-npm run engine
-```
-```bash
-npm run keeper
-```
+## Live deployment
+- Web app: https://mestarkris.github.io/wip-market (GitHub Pages, built by `.github/workflows/pages.yml`)
+- Engine and Blinks: this machine, through Cloudflare quick tunnels. Their URLs change on every restart; the
+  current ones are printed by the script below and stored in the repo variable `ENGINE_URL`.
 
-## 2. Public HTTPS URLs (Cloudflare quick tunnel, free, no account)
-Install `cloudflared` (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/),
-then run one tunnel per service and note the `https://….trycloudflare.com` URLs it prints:
+## One command
 ```bash
-cloudflared tunnel --url http://localhost:8000
+cp .env.example .env      # once; set random ADMIN_TOKEN and KEEPER_TOKEN (the script refuses defaults)
 ```
 ```bash
-cloudflared tunnel --url http://localhost:8787
+scripts/serve-public.sh
 ```
-Put the Blinks URL in `.env` and restart the keeper, so Blink links point at the public address:
-```
-ACTIONS_PUBLIC_URL=https://<blinks-tunnel>.trycloudflare.com
-WEB_URL=https://<your-web-app>.vercel.app
-```
-Quick-tunnel URLs change every time `cloudflared` restarts, so keep it running during judging. Blinks can be
-tested at https://dial.to/?action=solana-action:https://<blinks-tunnel>.trycloudflare.com/api/actions/market/<id>.
+It starts the engine (with the background news/resolution worker), the keeper and Blinks server, and two
+quick tunnels. Then it sets the `ENGINE_URL` repo variable and redeploys the web app so it talks to the new
+engine URL. Logs go to `.run/`. Stop everything with `scripts/serve-public.sh stop`.
+Requirements: `cloudflared` (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+and `gh` signed in to the repository owner.
 
-## 3. Web app on Vercel Hobby (free)
-In the Vercel dashboard: import the repository, set **Root Directory** to `apps/web`, framework **Vite**, and add:
-```
-VITE_ENGINE_URL=https://<engine-tunnel>.trycloudflare.com
-VITE_SOLANA_RPC_URL=https://api.devnet.solana.com
-```
-Redeploy whenever the engine tunnel URL changes. Cloudflare Pages works the same way (build `npm run build`,
-output `dist`). Because the app uses client-side routes, add an SPA fallback: on Vercel, `apps/web/vercel.json`
-already rewrites every path to `index.html`.
+Test a Blink at https://dial.to/?action=solana-action:<blinks-url>/api/actions/market/<id>.
+
+## Hosting the web app elsewhere
+Vercel Hobby or Cloudflare Pages also work: root `apps/web`, framework Vite, env `VITE_ENGINE_URL`.
+`apps/web/vercel.json` already rewrites deep links to `index.html`.
 
 ## 4. Free services used
 - Devnet SOL: https://faucet.solana.com (sign in with GitHub for higher limits). The keeper spends ~0.028 SOL

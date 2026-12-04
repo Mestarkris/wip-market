@@ -8,6 +8,8 @@ WIP Market turns breaking news into prediction markets on Solana within minutes.
 when the first answer lands. Every market is priced and settled by **pm-AMM** (Paradigm's prediction-market
 AMM, deployed by PREDICT/Spark).
 
+**Live demo (devnet):** https://mestarkris.github.io/wip-market · deploy guide: [docs/HOSTING.md](docs/HOSTING.md)
+
 Built for the Solana Foundation *Perps and Prediction Markets* hackathon (Prediction Markets: new market
 designs, AMMs, resolution and oracles, tools for creating markets). Devnet only, test USDC.
 
@@ -90,7 +92,8 @@ settings; the engine and keeper both read it.
 | RPC | public devnet RPC | or a free Helius devnet key |
 | Database | SQLite file | or Neon free Postgres |
 | Web hosting | Vercel Hobby / Cloudflare Pages | static Vite build (`npm run web:build`) |
-| Engine + keeper | your own machine + Cloudflare quick tunnel | `cloudflared tunnel --url http://localhost:8000` gives a free HTTPS URL, no account; Render free tier also works but sleeps when idle |
+| Web hosting (live) | GitHub Pages | built by `.github/workflows/pages.yml` |
+| Engine + keeper | your own machine + Cloudflare quick tunnels | `scripts/serve-public.sh` starts everything and redeploys the web app; no account |
 
 See [docs/HOSTING.md](docs/HOSTING.md) for the step-by-step.
 
