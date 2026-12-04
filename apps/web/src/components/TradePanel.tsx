@@ -83,7 +83,7 @@ export function TradePanel({ m, acct }: { m: MarketT; acct: MarketAcct | undefin
             onClick={() => run(() => placeLegs(wallet, [{ marketPda: m.onchain_pubkey!, side, usdc: amount }]), `Bought ${q.shares.toFixed(2)} ${side.toUpperCase()} shares`)}
             className="h-12 rounded-xl bg-accent font-medium text-accent-ink transition-colors duration-150 hover:bg-[#f7c457] active:scale-[0.98] disabled:opacity-50">{busy ? "Confirm in your wallet" : amount > usdcBal ? "Not enough test USDC" : `Buy ${side === "yes" ? "yes" : "no"} for ${usd(amount || 0)}`}</button>
           <button disabled={busy} title="Add this pick to your Story Slip"
-            onClick={() => { const err = addLeg({ marketId: m.id, marketPda: m.onchain_pubkey!, storyId: m.story_id, question: m.question, side, usdc: amount }); if (err) setMsg({ ok: false, text: err }); }}
+            onClick={() => { const err = addLeg({ marketId: m.id, marketPda: m.onchain_pubkey!, storyId: m.story_id, question: m.question, side, usdc: amount }); setMsg(err ? { ok: false, text: err } : { ok: true, text: "Added to your Story Slip" }); }}
             className="h-12 rounded-xl px-4 text-sm text-ink ring-1 ring-line transition-colors duration-150 hover:bg-panel-2">Add to slip</button>
         </div>
       )}

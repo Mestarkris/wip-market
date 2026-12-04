@@ -92,10 +92,10 @@ export async function simulateBuy(client: PmAmmClient, owner: PublicKey, leg: Le
 }
 
 /** One transaction per leg (each swap needs most of a transaction's compute budget), all signed in ONE approval. */
-export async function placeLegs(wallet: Wallet, legs: Leg[]) {
+export async function placeLegs(wallet: Wallet, legs: Leg[], slippage = SLIPPAGE) {
   const { client } = signerClient(wallet);
   const owner = wallet.publicKey;
-  const mins = await Promise.all(legs.map(async (l) => Math.floor((await simulateBuy(client, owner, l)) * (1 - SLIPPAGE))));
+  const mins = await Promise.all(legs.map(async (l) => Math.floor((await simulateBuy(client, owner, l)) * (1 - slippage))));
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash();
   const txs = await Promise.all(legs.map((l, i) => buyTx(client, owner, l, mins[i], blockhash, lastValidBlockHeight)));
   const signed = await wallet.signAllTransactions(txs);

@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { DEFAULT_STAKE, useSlip, type Side } from "../lib/slip";
 import type { MarketT } from "../lib/api";
 import { marketState, quoteBuy, type MarketAcct } from "../lib/pm";
 import { cents, pct, sourceName, timeLeft, usd, utc } from "../lib/format";
@@ -101,5 +103,54 @@ export function LiveMarketCard({ m, acct }: { m: MarketT; acct?: unknown }) {
         {sourceName(m.resolution_source)} · settles {utc(m.close_time)}
       </Dateline>
     </article>
+  );
+}
+
+function PriceButton({ side, price, selected, disabled, onTap }: {
+  side: Side; price: number; selected: boolean; disabled: boolean; onTap: () => void;
+}) {
+  const yes = side === "yes";
+  const tone = yes
+    ? selected ? "bg-yes/20 ring-yes text-yes" : "bg-panel-2 ring-line text-yes hover:bg-yes/10 hover:ring-yes/40"
+    : selected ? "bg-no/20 ring-no text-no" : "bg-panel-2 ring-line text-no hover:bg-no/10 hover:ring-no/40";
+  return (
+    <button onClick={onTap} disabled={disabled} aria-pressed={selected}
+      aria-label={`${selected ? "Remove" : "Add"} ${yes ? "yes" : "no"} at ${cents(price)} ${selected ? "from" : "to"} slip`}
+      className={`flex h-11 items-center justify-between rounded-lg px-3 ring-1 transition-colors duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 ${tone}`}>
+      <span className="text-sm font-medium">{yes ? "Yes" : "No"}</span>
+      <span className="tnum font-mono text-sm">{cents(price)}</span>
+    </button>
+  );
+}
+
+/** A dense row on the trading desk: the question, its dateline, and one-tap prices that add to the slip. */
+export function MarketLine({ m, acct }: { m: MarketT; acct?: unknown }) {
+  const p = yesPrice(m, acct);
+  const leg = useSlip((s) => s.legs.find((l) => l.marketId === m.id));
+  const toggle = useSlip((s) => s.toggle);
+  const [err, setErr] = useState("");
+  const tradable = isOpen(m) && !!m.onchain_pubkey;
+  function tap(side: Side) {
+    const e = toggle({ marketId: m.id, marketPda: m.onchain_pubkey!, storyId: m.story_id, question: m.question, side, usdc: DEFAULT_STAKE });
+    setErr(e ?? "");
+    if (e) setTimeout(() => setErr(""), 4000);
+  }
+  return (
+    <div className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_216px] sm:items-center sm:gap-6">
+      <div className="min-w-0">
+        <Link to={`/market/${m.id}`} className="font-medium leading-snug transition-colors duration-150 hover:text-accent">{m.question}</Link>
+        <p className="tnum mt-1 font-mono text-xs text-muted">
+          #{m.id} · {typeLabel(m)} · {sourceName(m.resolution_source)} · {isOpen(m) ? timeLeft(m.close_time) : statusText(m)}
+          {m.is_demo && " · demo"}
+        </p>
+        {err && <p role="status" className="mt-1 text-xs text-no">{err}</p>}
+      </div>
+      {m.resolution ? <div className="text-right"><Outcome m={m} /></div> : (
+        <div className="grid grid-cols-2 gap-2">
+          <PriceButton side="yes" price={p} selected={leg?.side === "yes"} disabled={!tradable} onTap={() => tap("yes")} />
+          <PriceButton side="no" price={1 - p} selected={leg?.side === "no"} disabled={!tradable} onTap={() => tap("no")} />
+        </div>
+      )}
+    </div>
   );
 }

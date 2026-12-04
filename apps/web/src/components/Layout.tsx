@@ -47,7 +47,7 @@ export function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-bg/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-6 px-4 sm:px-6">
           <NavLink to="/" className="flex items-center gap-2">
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-6 w-6" />
             <span className="text-[17px] font-semibold tracking-[-0.01em]">WIP Market</span>
@@ -64,9 +64,9 @@ export function Layout() {
           {NAV.map(([to, label]) => <NavLink key={to} to={to} end={to === "/"} className={navClass}>{label}</NavLink>)}
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 pb-32 sm:px-6"><Outlet /></main>
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-8 pb-32 sm:px-6"><Outlet /></main>
       <footer className="border-t border-line">
-        <p className="mx-auto max-w-6xl px-4 py-6 font-mono text-xs text-muted sm:px-6">
+        <p className="mx-auto max-w-[1360px] px-4 py-6 font-mono text-xs text-muted sm:px-6">
           Solana devnet · test USDC only · priced and settled by pm-AMM · news from public RSS feeds
         </p>
       </footer>
