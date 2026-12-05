@@ -59,7 +59,10 @@ def _usd(x: float) -> str:
 
 def _name(page: str) -> str:
     """'Amazon (company)' -> 'Amazon' for display; the spec keeps the exact page title."""
-    return re.sub(r" \([^)]*\)$", "", page)
+    name = re.sub(r" \([^)]*\)$", "", page)
+    name = re.sub(r" women's national (association )?football team$", " women", name)
+    name = re.sub(r" (men's )?national (association )?football team$", "", name)
+    return re.sub(r" (F\.C\.|A\.F\.C\.|FC)$", "", name)
 
 
 def _norm(ps: list[float]) -> list[float]:
@@ -169,10 +172,28 @@ def build_coin(story: Story, ctx: dict) -> list[Market] | None:
     return _group(story, "COIN", title, close, rules, opts)
 
 
+_SPORTS = [("football", r"football|soccer|world cup|premier league|fa cup|goal"), ("cricket", r"cricket|test match|wicket"),
+           ("rugby", r"rugby|try\b|tries\b"), ("tennis", r"tennis|wimbledon|atp|wta"), ("formula one", r"\bf1\b|formula 1|formula one|grand prix|pole"),
+           ("golf", r"golf"), ("boxing", r"boxing|boxer"), ("basketball", r"nba|basketball")]
+
+
+def _sport_hint(story: Story, ctx: dict) -> str:
+    """Which sport a story is about, from its words and article URLs: 'women football', 'cricket'…"""
+    text = " ".join([story.title, ctx["summary"]] + [a.url for a in story.articles[:3]]).lower()
+    sport = next((name for name, pat in _SPORTS if re.search(pat, text)), "")
+    women = re.search(r"\bwomen|lionesses|\bwsl\b|women's", text)
+    return f"{'women ' if women and sport else ''}{sport}".strip()
+
+
 def _subjects(story: Story, ctx: dict) -> list[tuple[str, dict[date, int]]]:
     if "subjects" not in ctx:
         subs = []
-        for page in S.entities(story.title, sport=story.category == "sports"):
+        sport = story.category == "sports"
+        hint = _sport_hint(story, ctx) if sport else ""
+        pages = S.entities(story.title, sport=sport, hint=hint)
+        if not pages and ctx["summary"]:
+            pages = S.entities(ctx["summary"][:200], sport=sport, hint=hint, max_lookups=6)
+        for page in pages:
             views = S.daily_views(page)
             recent = [v for d, v in sorted(views.items())[-3:]]
             if recent and sum(recent) / len(recent) >= MIN_READERS:

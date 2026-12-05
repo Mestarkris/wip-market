@@ -50,7 +50,7 @@ export function Story() {
           <h2 className="mb-3 font-medium">Questions on this story</h2>
           {open.length > 0 && <div className="mb-4 rounded-2xl border border-line bg-panel p-5"><StoryMarkets markets={open} acct={acct} max={20} /></div>}
           {rest.length > 0 && <div className="space-y-2">{rest.map((m) => <MarketRow key={m.id} m={m} acct={acct(m)} />)}</div>}
-          {s.markets.length === 0 && <p className="text-ink-2">No question has been approved for this story yet</p>}
+          {s.markets.length === 0 && <p className="text-ink-2">Questions open shortly after a story arrives, built from the people, teams, companies or coins in it. If none can be settled from public data, this story stays news only</p>}
           {src && (
             <p className="mt-4 text-sm text-ink-2">
               First reported by <span className="text-ink">{outlet(src.handle)}</span>

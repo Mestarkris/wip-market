@@ -111,6 +111,7 @@ def _specific(desc: str) -> bool:
     'U.S. state'); concepts do not ('Visual art consisting of moving images')."""
     words = desc.split()
     return bool(words) and (any(ch.isdigit() for ch in desc) or any(w[:1].isupper() for w in words[1:])
+                            or re.search(r"\b(team|club|player|footballer|cricketer|band|singer|actor|actress)\b", desc) is not None
                             or words[0] in {"American", "British", "English", "French", "German", "Indian", "Canadian",
                                             "Australian", "Scottish", "Irish", "Welsh", "Spanish", "Italian", "Chinese",
                                             "Japanese", "Russian", "Israeli", "Iranian", "Nigerian", "Brazilian", "Mexican",
@@ -133,16 +134,17 @@ def views_on(page: str, day: date) -> int | None:
     return daily_views(page, days=1, end=day).get(day)
 
 
-def search_page(word: str, sport: bool = False) -> str | None:
+def search_page(word: str, sport: bool = False, anchor: str = "") -> str | None:
     """Top Wikipedia hit for a single word ('Trump' -> 'Donald Trump'), kept only if its title contains the word."""
     d = _get(f"https://en.wikipedia.org/w/rest.php/v1/search/page?q={quote(word)}&limit=1", ttl=86400)
     pages = (d or {}).get("pages") or []
-    if pages and word.lower() in pages[0]["title"].lower().split() and not pages[0]["title"].startswith("$"):
+    key = (anchor or word).lower()
+    if pages and key in pages[0]["title"].lower().replace("'s", "").split() and not pages[0]["title"].startswith("$"):
         return wiki_page(pages[0]["title"], sport)
     return None
 
 
-def entities(title: str, limit: int = 3, max_lookups: int = 10, sport: bool = False) -> list[str]:
+def entities(title: str, limit: int = 3, max_lookups: int = 10, sport: bool = False, hint: str = "") -> list[str]:
     """Wikipedia pages a headline is about. Tries the longest word windows of each capitalised run first, so
     'Viola Davis Exits Paramount+ Series' finds 'Viola Davis' and 'Paramount+'."""
     found: list[str] = []
@@ -168,6 +170,10 @@ def entities(title: str, limit: int = 3, max_lookups: int = 10, sport: bool = Fa
                     continue
                 lookups += 1
                 page = wiki_page(name, sport) if size > 1 else (search_page(name, sport) or wiki_page(name, sport))
+                if not page and sport and hint and lookups < max_lookups:
+                    # 'England' alone is the country; 'England women football' finds the national team
+                    lookups += 1
+                    page = search_page(f"{name} {hint}", sport, anchor=name)
                 if page and page not in found:
                     found.append(page)
                     i += size

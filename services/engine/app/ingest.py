@@ -24,6 +24,13 @@ def outlet_of(url: str) -> str:
     return ".".join(host.split(".")[-2:]) if host.count(".") >= 2 and not host.endswith(".co.uk") else host
 
 
+def _good_link(url: str) -> bool:
+    u = urlparse(url)
+    host = u.netloc.lower()
+    return (u.scheme in ("http", "https") and "undefined" not in host and "." in host
+            and re.fullmatch(r"[a-z0-9.-]+", host) is not None and u.path not in ("", "/"))
+
+
 def get_or_create_source(db: Session, handle: str, name: str | None = None) -> Source:
     src = db.scalar(select(Source).where(Source.handle == handle))
     if not src:
@@ -91,8 +98,8 @@ def parse_feed(content: bytes, feed_url: str, category: str) -> list[dict]:
     for e in parsed.entries[:MAX_ARTICLES_PER_FEED]:
         link = getattr(e, "link", "")
         title = _TAGS.sub("", getattr(e, "title", "")).strip()
-        if not link or not title:
-            continue
+        if not link or not title or not _good_link(link):
+            continue        # feeds sometimes ship broken links, e.g. https://www.bbc.co.ukundefined/
         summary = _TAGS.sub("", getattr(e, "summary", "")).strip()[:1200]
         out.append({"url": link, "title": title, "summary": summary, "published_at": _published(e),
                     "outlet": outlet_of(link) or outlet_of(feed_url), "category_hint": category,
