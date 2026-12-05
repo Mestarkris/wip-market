@@ -34,8 +34,8 @@ export function Story() {
           <ArrowLeft size={16} strokeWidth={1.5} aria-hidden /> News
         </Link>
         <div className="mt-6 flex items-center gap-3 text-sm text-ink-2"><span className="capitalize">{s.category}</span>{s.is_demo && <DemoTag />}</div>
-        <h1 className="mt-3 text-3xl font-medium leading-tight tracking-[-0.01em]">{s.title}</h1>
-        {s.image_url && <StoryImage src={s.image_url} category={s.category} className="mt-6 aspect-[16/8] w-full rounded-2xl" />}
+        <h1 className="mt-3 font-display text-4xl font-bold uppercase leading-[0.98] tracking-[0.005em] text-balance sm:text-5xl">{s.title}</h1>
+        {s.image_url && <StoryImage src={s.image_url} category={s.category} className="mt-6 aspect-[16/8] w-full rounded-xl" />}
 
         <ol className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs" aria-label="Story stage">
           {STAGES.map((st, i) => (
@@ -47,8 +47,8 @@ export function Story() {
         </ol>
 
         <section className="mt-10">
-          <h2 className="mb-3 font-medium">Questions on this story</h2>
-          {open.length > 0 && <div className="mb-4 rounded-2xl border border-line bg-panel p-5"><StoryMarkets markets={open} acct={acct} max={20} /></div>}
+          <h2 className="mb-3 font-bold">Questions on this story</h2>
+          {open.length > 0 && <div className="mb-4 rounded-xl bg-panel p-5"><StoryMarkets markets={open} acct={acct} max={20} /></div>}
           {rest.length > 0 && <div className="space-y-2">{rest.map((m) => <MarketRow key={m.id} m={m} acct={acct(m)} />)}</div>}
           {s.markets.length === 0 && <p className="text-ink-2">Questions open shortly after a story arrives, built from the people, teams, companies or coins in it. If none can be settled from public data, this story stays news only</p>}
           {src && (
@@ -61,13 +61,13 @@ export function Story() {
 
         {articles.length > 0 && (
           <section className="mt-10">
-            <h2 className="mb-3 font-medium">Coverage <span className="tnum font-mono text-sm text-muted">{articles.length}</span></h2>
-            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+            <h2 className="mb-3 font-bold">Coverage <span className="tnum font-mono text-sm text-muted">{articles.length}</span></h2>
+            <ul className="divide-y divide-line overflow-hidden rounded-xl bg-panel">
               {articles.map((a) => (
                 <li key={a.id}>
                   <a href={a.url} target="_blank" rel="noreferrer" className="group grid grid-cols-[1fr_16px] gap-4 px-5 py-4 transition-colors duration-150 hover:bg-panel-2">
                     <div className="min-w-0">
-                      <p className="font-medium leading-snug transition-colors duration-150 group-hover:text-accent">{a.title}</p>
+                      <p className="font-semibold leading-snug transition-colors duration-150 group-hover:text-accent">{a.title}</p>
                       {a.summary && <p className="mt-1 line-clamp-2 text-sm text-ink-2">{a.summary.replace(/<[^>]+>/g, "")}</p>}
                       <p className="tnum mt-2 font-mono text-xs text-muted">{outlet(a.outlet)} · {clock(a.published_at)}</p>
                     </div>
@@ -81,7 +81,7 @@ export function Story() {
       </div>
 
       <Card className="self-start lg:sticky lg:top-24">
-        <h2 className="font-medium">Timeline</h2>
+        <h2 className="font-bold">Timeline</h2>
         <ol className="mt-5 space-y-4">
           {[...(s.events ?? [])].reverse().map((e, i) => {
             const Icon = ICON[e.kind] ?? CircleDot;

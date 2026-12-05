@@ -14,12 +14,12 @@ import { Card, Empty, PageTitle } from "../components/ui";
 const net = (c: ComboT) => (c.payout ?? 0) - c.stake;
 const isSettled = (c: ComboT) => c.result !== "pending";
 
-function Stat({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "yes" | "no" }) {
+function Stat({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "yes" | "no" | "gold" }) {
   return (
     <Card>
-      <p className="text-sm text-ink-2">{label}</p>
-      <p className={`tnum mt-2 font-mono text-3xl font-medium ${tone === "yes" ? "text-yes" : tone === "no" ? "text-no" : ""}`}>{value}</p>
-      <p className="mt-1 text-xs text-muted">{note}</p>
+      <p className="text-xs font-semibold text-ink-2">{label}</p>
+      <p className={`tnum mt-2 font-display text-4xl font-bold leading-none ${tone === "yes" ? "text-yes" : tone === "no" ? "text-no" : tone === "gold" ? "text-gold" : ""}`}>{value}</p>
+      <p className="mt-2 text-xs text-muted">{note}</p>
     </Card>
   );
 }
@@ -54,9 +54,9 @@ function PnlChart({ combos }: { combos: ComboT[] }) {
 }
 
 const RESULT: Record<ComboT["result"], [string, string]> = {
-  pending: ["In play", "text-ink-2"], won: ["Won", "text-yes"], lost: ["Lost", "text-no"], void: ["Refunded", "text-ink-2"], refund: ["Refunded", "text-ink-2"],
+  pending: ["In play", "text-accent"], won: ["Won", "text-gold"], lost: ["Lost", "text-no"], void: ["Refunded", "text-ink-2"], refund: ["Refunded", "text-ink-2"],
 };
-const LEG_DOT: Record<string, string> = { won: "bg-yes", lost: "bg-no", void: "bg-muted", pending: "bg-line-strong" };
+const LEG_DOT: Record<string, string> = { won: "bg-gold", lost: "bg-no", void: "bg-muted", pending: "bg-line-strong" };
 
 function ComboRow({ c }: { c: ComboT }) {
   const [text, color] = RESULT[c.result];
@@ -64,9 +64,9 @@ function ComboRow({ c }: { c: ComboT }) {
   return (
     <li className="px-5 py-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-medium">{c.legs.length > 1 ? "Combo" : "Bet"} #{c.id}</span>
+        <span className="font-bold">{c.legs.length > 1 ? "Combo" : "Bet"} #{c.id}</span>
         <span className="tnum font-mono text-xs text-muted">{c.legs.length} pick{c.legs.length === 1 ? "" : "s"} · {fmtX(c.odds)} · {clock(c.created_at)}</span>
-        <span className={`tnum ml-auto font-mono text-sm ${color}`}>
+        <span className={`tnum ml-auto text-sm font-bold ${color}`}>
           {text} {c.result === "pending" ? `· to win ${usd(c.potential_payout)}` : c.result === "lost" ? `· ${usd(-c.stake)}` : `· ${usd(c.payout ?? 0)}`}
         </span>
       </div>
@@ -84,7 +84,7 @@ function ComboRow({ c }: { c: ComboT }) {
       <p className="tnum mt-3 flex flex-wrap gap-x-4 font-mono text-xs text-muted">
         <span>Stake {usd(c.stake)}</span>
         {c.deposit_sig && <a href={explorerTx(c.deposit_sig)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-ink">stake tx <ExternalLink size={12} strokeWidth={1.5} aria-hidden /></a>}
-        {c.payout_sig && <a href={explorerTx(c.payout_sig)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-yes hover:text-ink">payout tx <ExternalLink size={12} strokeWidth={1.5} aria-hidden /></a>}
+        {c.payout_sig && <a href={explorerTx(c.payout_sig)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-gold hover:text-ink">payout tx <ExternalLink size={12} strokeWidth={1.5} aria-hidden /></a>}
         {paying && <span className="text-accent">payout on its way</span>}
       </p>
     </li>
@@ -99,7 +99,7 @@ export function Portfolio() {
   const combos = useQuery({ queryKey: ["combos", key], queryFn: () => api.combos.mine(key!), enabled: !!key, refetchInterval: 15_000 });
   const onchain = useOnchainMarkets(markets.data?.map((m) => m.onchain_pubkey) ?? []);
   const balances = useBalances();
-  if (!wallet) return <Empty title="Connect a wallet to see your dashboard"><button onClick={() => setVisible(true)} className="mt-4 h-10 rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink transition-colors duration-150 hover:bg-[#f7c457]">Connect wallet</button></Empty>;
+  if (!wallet) return <Empty title="Connect a wallet to see your dashboard"><button onClick={() => setVisible(true)} className="mt-4 h-10 press rounded-lg bg-accent px-4 text-sm font-bold text-accent-ink hover:bg-accent-hover">Connect wallet</button></Empty>;
 
   const rows = (markets.data ?? []).flatMap((m) => {
     const a = m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined;
@@ -119,21 +119,21 @@ export function Portfolio() {
 
   return (
     <div className="rise">
-      <PageTitle title="Dashboard">Your test USDC, bets in play and results, all on Solana devnet</PageTitle>
+      <PageTitle title="My bets">Your test USDC, bets in play and results, all on Solana devnet</PageTitle>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Wallet" value={usd(balances.data?.get(USDC_MINT) ?? 0)} note="test USDC" />
         <Stat label="In play" value={usd(open.reduce((s, c) => s + c.stake, 0) + positions)} note={`${open.length} bet${open.length === 1 ? "" : "s"}, ${rows.length} single${rows.length === 1 ? "" : "s"}`} />
-        <Stat label="Won" value={usd(won.reduce((s, c) => s + (c.payout ?? 0), 0))} note={`${won.length} of ${settled.length} settled bets`} />
+        <Stat label="Won" value={usd(won.reduce((s, c) => s + (c.payout ?? 0), 0))} note={`${won.length} of ${settled.length} settled bets`} tone={won.length ? "gold" : undefined} />
         <Stat label="Net result" value={`${pnl > 0 ? "+" : ""}${usd(pnl)}`} note="settled bets, after stakes" tone={pnl > 0 ? "yes" : pnl < 0 ? "no" : undefined} />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Card>
-          <h2 className="font-medium">Profit and loss</h2>
+          <h2 className="font-bold">Profit and loss</h2>
           <div className="mt-4"><PnlChart combos={list} /></div>
         </Card>
         <Card>
-          <h2 className="font-medium">How bets pay</h2>
+          <h2 className="font-bold">How bets pay</h2>
           <ol className="mt-4 space-y-3 text-sm text-ink-2">
             <li>Your stake goes to the house wallet with a memo naming the combo, and the engine checks it on-chain</li>
             <li>Odds lock when you place. A combo multiplies every pick, less a 5% house margin</li>
@@ -143,14 +143,14 @@ export function Portfolio() {
       </div>
 
       <section className="mt-10">
-        <h2 className="mb-3 font-medium">Bets <span className="tnum font-mono text-sm text-muted">{list.length}</span></h2>
+        <h2 className="mb-3 font-bold">Bets <span className="tnum font-mono text-sm text-muted">{list.length}</span></h2>
         {list.length === 0 ? <Empty title="No bets yet">Tap the odds on any story on the News page to place a bet</Empty> : (
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">{list.map((c) => <ComboRow key={c.id} c={c} />)}</ul>
+          <ul className="divide-y divide-line overflow-hidden rounded-xl bg-panel">{list.map((c) => <ComboRow key={c.id} c={c} />)}</ul>
         )}
       </section>
 
       <section className="mt-10">
-        <h2 className="mb-3 font-medium">Single picks <span className="tnum font-mono text-sm text-muted">{rows.length}</span></h2>
+        <h2 className="mb-3 font-bold">Single picks <span className="tnum font-mono text-sm text-muted">{rows.length}</span></h2>
         {rows.length === 0 ? <Empty title="No single picks">Singles trade on pm-AMM and show here as soon as the trade confirms</Empty> : rows.map((r) => (
           <div key={r.m.id} className="mt-4">
             <MarketRow m={r.m} acct={r.a} />

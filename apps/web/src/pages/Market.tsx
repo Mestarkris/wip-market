@@ -48,10 +48,10 @@ export function Market() {
           {m.story && m.template !== "PRICE_THRESHOLD" && <Stage stage={m.story.stage} />}
           {m.is_demo && <DemoTag />}
         </div>
-        <h1 className="mt-3 text-3xl font-medium leading-tight tracking-[-0.01em]">{m.question}</h1>
+        <h1 className="mt-3 font-display text-4xl font-bold uppercase leading-[0.98] tracking-[0.005em] text-balance sm:text-5xl">{m.question}</h1>
         <div className="mt-6 flex items-baseline gap-3">
-          <span className="tnum font-mono text-5xl font-medium tracking-[-0.03em]">{pct(p)}</span>
-          <span className="text-ink-2">chance of yes</span>
+          <span className="tnum font-display text-6xl font-bold leading-none text-accent">{pct(p)}</span>
+          <span className="font-semibold text-ink-2">chance of yes</span>
           <span className="tnum ml-auto font-mono text-sm text-muted">{m.status === "live" ? timeLeft(m.close_time) : m.status}</span>
         </div>
 
@@ -60,7 +60,7 @@ export function Market() {
         {r && (
           <Card className="mt-4">
             <div className="flex items-baseline justify-between gap-4">
-              <h2 className="font-medium">{r.final ? "Result" : "Proposed result"}</h2>
+              <h2 className="font-bold">{r.final ? "Result" : "Proposed result"}</h2>
               <span className={`font-mono text-sm ${r.outcome === "yes" ? "text-yes" : "text-no"}`}>{r.outcome.toUpperCase()} · {pct(r.confidence)} confidence</span>
             </div>
             {r.reasoning && <p className="mt-3 text-ink-2">{r.reasoning}</p>}
@@ -73,7 +73,7 @@ export function Market() {
             {!r.final && !r.disputed && new Date(r.dispute_until) > new Date() && (
               <div className="mt-4 flex gap-2">
                 <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What is wrong, with a link" aria-label="Dispute reason"
-                  className="h-10 flex-1 rounded-lg border border-line bg-panel-2 px-3 text-sm outline-none focus:border-accent" />
+                  className="h-10 flex-1 rounded-lg bg-sunk px-3 text-sm outline-none ring-1 ring-inset ring-line focus:ring-accent" />
                 <button onClick={async () => { try { await api.dispute(m.id, reason); setDisputeMsg("Dispute filed. An admin will review it."); q.refetch(); } catch (e) { setDisputeMsg(String((e as Error).message)); } }}
                   className="h-10 rounded-lg px-4 text-sm text-no ring-1 ring-no/40 transition-colors duration-150 hover:bg-no/10">Dispute</button>
               </div>
@@ -84,7 +84,7 @@ export function Market() {
         )}
 
         <section className="mt-10">
-          <h2 className="font-medium">How this settles</h2>
+          <h2 className="font-bold">How this settles</h2>
           <p className="mt-3 max-w-2xl text-ink-2">{m.rules_text}</p>
           <dl className="tnum mt-5 grid gap-x-8 gap-y-3 font-mono text-xs sm:grid-cols-2">
             <div><dt className="text-muted">Source</dt><dd className="mt-1 text-ink">{sourceName(m.resolution_source)}</dd></div>
@@ -101,7 +101,7 @@ export function Market() {
 
         {m.children.length > 0 && (
           <section className="mt-10">
-            <h2 className="mb-3 font-medium">Follow-up questions</h2>
+            <h2 className="mb-3 font-bold">Follow-up questions</h2>
             <div className="space-y-2">{m.children.map((c) => <MarketRow key={c.id} m={c} />)}</div>
           </section>
         )}

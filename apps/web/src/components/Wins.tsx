@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { motion } from "motion/react";
 import { ExternalLink, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import { CoinsArt } from "./Art";
 import { api, type ComboT } from "../lib/api";
 import { useWallet } from "../lib/hooks";
 import { explorerTx } from "../lib/config";
@@ -38,7 +40,7 @@ export function chime() {
   } catch { /* no audio available */ }
 }
 
-const CONFETTI = ["var(--color-accent)", "var(--color-yes)", "var(--color-ink)"];
+const CONFETTI = ["var(--color-gold)", "var(--color-accent)", "#ffe08a"];
 
 function Confetti() {
   const pieces = useRef(Array.from({ length: 18 }, (_, i) => ({
@@ -85,27 +87,32 @@ export function WinWatcher() {
   if (!win) return null;
   function toggleSound() { const next = !sound; store.set(SOUND_KEY, next ? "on" : "off"); setSound(next); }
   return (
-    <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-20 z-50 mx-auto max-w-sm sm:bottom-8">
+    <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-24 z-50 mx-auto max-w-sm lg:bottom-8">
       <Confetti />
-      <div className="win-card relative rounded-2xl border border-line-strong bg-panel p-5 shadow-[0_16px_48px_rgba(0,0,0,0.5)]">
-        <div className="flex items-center gap-2 text-sm text-ink-2">
-          <Trophy size={16} strokeWidth={1.5} className="text-accent" aria-hidden />
+      <motion.div initial={{ opacity: 0, y: 24, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", duration: 0.5, bounce: 0.3 }}
+        className="relative overflow-hidden rounded-2xl bg-panel p-5 shadow-[var(--shadow-float)] ring-1 ring-gold/30">
+        <div className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full bg-gold/10 blur-2xl" aria-hidden />
+        <div className="relative flex items-center gap-2 text-sm font-semibold text-ink-2">
+          <Trophy size={16} strokeWidth={2} className="text-gold" aria-hidden />
           Bet #{win.id} won
-          <button onClick={toggleSound} className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors duration-150 hover:bg-panel-2 hover:text-ink" aria-label={sound ? "Mute win sound" : "Turn win sound on"}>
-            {sound ? <Volume2 size={16} strokeWidth={1.5} /> : <VolumeX size={16} strokeWidth={1.5} />}
+          <button onClick={toggleSound} className="press ml-auto grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-panel-2 hover:text-ink" aria-label={sound ? "Mute win sound" : "Turn win sound on"}>
+            {sound ? <Volume2 size={16} strokeWidth={1.75} /> : <VolumeX size={16} strokeWidth={1.75} />}
           </button>
-          <button onClick={() => setWin(null)} className="grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors duration-150 hover:bg-panel-2 hover:text-ink" aria-label="Close">
-            <X size={16} strokeWidth={1.5} />
+          <button onClick={() => setWin(null)} className="press grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-panel-2 hover:text-ink" aria-label="Close">
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
-        <p className="tnum mt-2 font-mono text-4xl font-medium text-yes">+{usd(win.payout ?? 0)}</p>
-        <p className="tnum mt-2 text-sm text-ink-2">{win.legs.length > 1 ? `${win.legs.length} picks` : "1 pick"} at {fmtX(win.odds)} on a {usd(win.stake)} stake. Already in your wallet</p>
+        <div className="relative mt-3 flex items-end gap-4">
+          <p className="tnum font-display text-5xl font-bold leading-none text-gold">+{usd(win.payout ?? 0)}</p>
+          <CoinsArt className="coins ml-auto h-14 w-20 shrink-0" />
+        </div>
+        <p className="tnum relative mt-3 text-sm text-ink-2">{win.legs.length > 1 ? `${win.legs.length} picks` : "1 pick"} at {fmtX(win.odds)} on a {usd(win.stake)} stake. Already in your wallet</p>
         {win.payout_sig && (
-          <a href={explorerTx(win.payout_sig)} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 text-sm text-ink-2 transition-colors duration-150 hover:text-ink">
-            View the payout on Solana <ExternalLink size={14} strokeWidth={1.5} aria-hidden />
+          <a href={explorerTx(win.payout_sig)} target="_blank" rel="noreferrer" className="relative mt-4 inline-flex items-center gap-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-ink">
+            View the payout on Solana <ExternalLink size={14} strokeWidth={1.75} aria-hidden />
           </a>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -116,13 +123,13 @@ export function WinsTicker() {
   const list = wins.data ?? [];
   if (!list.length) return null;
   return (
-    <div className="mb-6 flex items-center gap-4 overflow-hidden rounded-xl border border-line bg-panel px-4 py-2.5">
-      <span className="flex shrink-0 items-center gap-2 text-sm text-ink-2"><Trophy size={16} strokeWidth={1.5} className="text-accent" aria-hidden />Recent wins</span>
-      <ul className="flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none]">
+    <div className="flex items-center gap-4 overflow-hidden rounded-xl bg-panel px-4 py-3">
+      <span className="flex shrink-0 items-center gap-2 text-sm font-bold"><Trophy size={16} strokeWidth={2} className="text-gold" aria-hidden />Recent wins</span>
+      <ul className="no-scrollbar flex min-w-0 gap-6 overflow-x-auto">
         {list.slice(0, 10).map((w, i) => (
-          <li key={w.id} className={`tnum shrink-0 font-mono text-xs text-muted ${i === 0 ? "rise" : ""}`}>
+          <li key={w.id} className={`tnum shrink-0 text-xs font-semibold text-muted ${i === 0 ? "rise" : ""}`}>
             <a href={explorerTx(w.payout_sig)} target="_blank" rel="noreferrer" className="transition-colors duration-150 hover:text-ink">
-              {w.wallet} won <span className="text-yes">{usd(w.payout)}</span> · {w.legs > 1 ? `${w.legs} picks` : "1 pick"} at {fmtX(w.odds)} · {ago(w.paid_at)}
+              <span className="text-ink-2">{w.wallet}</span> won <span className="font-bold text-gold">{usd(w.payout)}</span> at {fmtX(w.odds)}, {ago(w.paid_at)}
             </a>
           </li>
         ))}

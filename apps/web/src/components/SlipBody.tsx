@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
-import { Check, Link2, X } from "lucide-react";
+import { AnimatePresence, animate, motion, useReducedMotion } from "motion/react";
+import { Check, Link2, Ticket, X } from "lucide-react";
 import { encodeSlip, MAX_LEGS, slippageFor, useSlip, type SlipMode } from "../lib/slip";
 import { useBalances, useOnchainMarkets, useWallet } from "../lib/hooks";
 import { errorText, marketState, placeLegs, quoteBuy } from "../lib/pm";
@@ -9,39 +11,57 @@ import { comboOdds, fmtX, multiplier, placeCombo } from "../lib/combo";
 import { USDC_MINT } from "../lib/config";
 import { pct, usd } from "../lib/format";
 import { Feedback } from "./TradePanel";
+import { TicketArt } from "./Art";
 
-const PRESETS = [5, 10, 25];
+const PRESETS = [5, 10, 25, 50];
 const MAX_PAYOUT = 250;
-
+const MIN_ODDS = 1.1;
 const STEPS = [
   "Tap the odds on any story to add a pick",
-  "Add picks from other stories and the multipliers multiply",
+  "Picks from other stories multiply together",
   "Win and the payout lands in your wallet, no claim needed",
 ];
-const MIN_ODDS = 1.1;
+const spring = { type: "spring", duration: 0.4, bounce: 0.15 } as const;
+
+/** A money figure that counts to its new value instead of jumping, so the payout visibly grows with each pick. */
+function Count({ value, format = usd }: { value: number; format?: (n: number) => string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const from = useRef(value);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (reduce) { el.textContent = format(value); from.current = value; return; }
+    const c = animate(from.current, value, { duration: 0.45, ease: [0.23, 1, 0.32, 1], onUpdate: (v) => { el.textContent = format(v); } });
+    from.current = value;
+    return () => c.stop();
+  }, [value, format, reduce]);
+  return <span ref={ref}>{format(value)}</span>;
+}
 
 function Presets({ value, onPick }: { value: number; onPick: (v: number) => void }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="grid grid-cols-4 gap-1.5">
       {PRESETS.map((v) => (
         <button key={v} onClick={() => onPick(v)}
-          className={`tnum h-7 flex-1 rounded-md font-mono text-xs transition-colors duration-150 ${value === v ? "bg-panel-2 text-ink ring-1 ring-line-strong" : "text-muted hover:text-ink"}`}>${v}</button>
+          className={`press tnum h-8 rounded-md text-xs font-bold ${value === v ? "bg-panel-3 text-ink" : "bg-sunk text-ink-2 hover:bg-panel-2 hover:text-ink"}`}>${v}</button>
       ))}
     </div>
   );
 }
 
-function StakeInput({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+function StakeInput({ value, onChange, label, big }: { value: number; onChange: (v: number) => void; label: string; big?: boolean }) {
   return (
-    <label className="flex items-center gap-1 text-muted">
-      <span className="font-mono text-xs">$</span>
-      <input type="number" min={1} value={value || ""} onChange={(e) => onChange(Number(e.target.value))} aria-label={label}
-        className="tnum h-8 w-20 rounded-lg border border-line bg-panel px-2 text-right font-mono text-sm text-ink outline-none focus:border-accent" />
+    <label className={`flex items-center gap-2 rounded-lg bg-sunk px-3 ring-1 ring-inset ring-line focus-within:ring-accent ${big ? "h-12" : "h-9"}`}>
+      <span className="text-sm font-bold text-muted">$</span>
+      <input type="number" min={1} inputMode="decimal" value={value || ""} onChange={(e) => onChange(Number(e.target.value))} aria-label={label}
+        className={`tnum w-full min-w-0 bg-transparent font-bold text-ink outline-none ${big ? "text-lg" : "text-sm"}`} />
+      {big && <span className="shrink-0 text-xs font-semibold text-muted">test USDC</span>}
     </label>
   );
 }
 
-/** The slip: picks from different stories, placed as one combo (house odds, auto-paid) or as single pm-AMM trades. */
+/** The slip: picks from different stories, placed as one bet (house odds, auto-paid) or as single pm-AMM trades. */
 export function SlipBody({ onClose }: { onClose?: () => void }) {
   const { legs, update, remove, clear, acceptChanges, setAcceptChanges, mode, setMode, comboStake, setComboStake } = useSlip();
   const wallet = useWallet();
@@ -63,7 +83,6 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
   // pm-AMM trades are only possible when every pick has an on-chain market; house questions always go as a bet
   const chainOnly = legs.length > 0 && legs.every((l) => l.marketPda);
   const combo = mode === "combo" || !chainOnly;
-  const canCombo = legs.length >= 1;
   const many = legs.length > 1;
   const prices = rows.map((r) => r.price ?? 0.5);
   const odds = comboOdds(prices);
@@ -100,121 +119,137 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
     catch { setMsg({ ok: true, text: url }); }
   }
 
-  const label = busy || (!wallet ? "Connect wallet to place"
-    : combo ? `Place bet · ${usd(comboStake)} to win ${usd(comboPayout)}`
-      : `Place ${legs.length} pick${legs.length === 1 ? "" : "s"} · ${usd(singlesStake)}`);
-  const blocked = !!busy || (!!wallet && ((combo && (!canCombo || overCap || tooSafe || comboStake < 1)) || short));
+  const label = busy || (!wallet ? "Connect wallet to bet"
+    : combo ? `Place bet · ${usd(comboStake)}` : `Place ${legs.length} pick${legs.length === 1 ? "" : "s"} · ${usd(singlesStake)}`);
+  const blocked = !!busy || (!!wallet && ((combo && (overCap || tooSafe || comboStake < 1)) || short));
 
   return (
-    <div>
-      <div className="flex h-8 items-center gap-2">
-        <h2 className="font-medium">Slip</h2>
-        <span className="tnum font-mono text-xs text-muted">{legs.length}/{MAX_LEGS}</span>
-        {legs.length > 0 && <button onClick={clear} className="ml-auto text-sm text-muted transition-colors duration-150 hover:text-ink">Clear</button>}
+    <div className="flex flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-4">
+        <Ticket size={18} strokeWidth={1.75} className="text-accent" aria-hidden />
+        <h2 className="text-sm font-bold">Bet slip</h2>
+        <motion.span key={legs.length} initial={{ scale: 1.35 }} animate={{ scale: 1 }} transition={spring}
+          className="tnum grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-accent-ink">{legs.length}</motion.span>
+        <Link to="/portfolio" onClick={onClose} className="ml-auto text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-ink">My bets</Link>
+        {legs.length > 0 && <button onClick={clear} className="text-xs font-semibold text-muted transition-colors duration-150 hover:text-no">Clear</button>}
         {onClose && (
-          <button onClick={onClose} className={`grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors duration-150 hover:bg-panel-2 hover:text-ink ${legs.length ? "" : "ml-auto"}`} aria-label="Close slip">
-            <X size={16} strokeWidth={1.5} />
+          <button onClick={onClose} className="press grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-panel-2 hover:text-ink" aria-label="Close slip">
+            <X size={18} strokeWidth={1.75} />
           </button>
         )}
-      </div>
+      </header>
 
-      {chainOnly && (
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-sunk p-1" role="tablist" aria-label="Slip type">
-          {(["combo", "singles"] as SlipMode[]).map((m) => (
-            <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-              className={`h-8 rounded-md text-sm transition-colors duration-150 ${mode === m ? "bg-panel-2 text-ink ring-1 ring-line-strong" : "text-ink-2 hover:text-ink"}`}>
-              {m === "combo" ? "House bet" : "Trade on pm-AMM"}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="p-4">
+        {chainOnly && (
+          <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-sunk p-1" role="tablist" aria-label="Slip type">
+            {(["combo", "singles"] as SlipMode[]).map((m) => (
+              <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
+                className={`press relative h-8 rounded-md text-xs font-bold ${mode === m ? "text-ink" : "text-ink-2 hover:text-ink"}`}>
+                {mode === m && <motion.span layoutId="slip-mode" transition={spring} className="absolute inset-0 rounded-md bg-panel-3" />}
+                <span className="relative">{m === "combo" ? "House bet" : "Trade on pm-AMM"}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
-      {legs.length === 0 ? (
-        <ol className="mt-4 space-y-3 rounded-xl bg-sunk p-4">
-          {STEPS.map((t, i) => (
-            <li key={t} className="grid grid-cols-[20px_1fr] gap-2 text-sm text-ink-2">
-              <span className="tnum font-mono text-xs leading-5 text-muted">0{i + 1}</span>{t}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line">
-          {rows.map(({ l, price, quote }) => (
-            <li key={l.marketId} className="bg-panel-2/40 p-4">
-              <div className="flex items-start gap-2">
-                <p className="text-sm leading-snug">{l.question}</p>
-                <button onClick={() => remove(l.marketId)} className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition-colors duration-150 hover:text-no" aria-label="Remove pick">
-                  <X size={16} strokeWidth={1.5} />
-                </button>
-              </div>
-              <div className="mt-2 flex items-center gap-2">
-                <span className={`font-mono text-xs ${l.side === "yes" ? "text-yes" : "text-no"}`}>{l.side === "yes" ? "Yes" : "No"}</span>
-                {price != null && <span className="tnum font-mono text-xs text-ink">{fmtX(multiplier(price))}</span>}
-                {!combo && <span className="ml-auto"><StakeInput value={l.usdc} onChange={(v) => update(l.marketId, { usdc: v })} label="Stake in test USDC" /></span>}
-              </div>
-              {!combo && (
-                <div className="mt-2 flex items-center gap-2">
-                  <div className="flex-1"><Presets value={l.usdc} onPick={(v) => update(l.marketId, { usdc: v })} /></div>
-                  {quote && <span className="tnum font-mono text-xs text-muted">pays {usd(quote.payoutIfWin)}</span>}
+        {legs.length === 0 && (
+          <div className="text-center">
+            <TicketArt className="mx-auto h-28 w-48" />
+            <p className="mt-2 text-sm font-bold">Your slip is empty</p>
+            <ul className="mx-auto mt-4 max-w-[280px] space-y-2 text-left">
+              {STEPS.map((t) => (
+                <li key={t} className="flex gap-2 text-[13px] text-ink-2"><Check size={16} strokeWidth={2} className="mt-0.5 shrink-0 text-accent" aria-hidden />{t}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <ul className="space-y-2">
+          <AnimatePresence initial={false}>
+            {rows.map(({ l, price, quote }) => (
+              <motion.li key={l.marketId} layout="position"
+                initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 24, transition: { duration: 0.16 } }} transition={spring}
+                className="rounded-lg bg-panel-2 p-3">
+                <div className="flex items-start gap-2">
+                  <p className="text-[13px] font-semibold leading-snug">{l.question}</p>
+                  <button onClick={() => remove(l.marketId)} className="press -mr-1 -mt-1 ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted hover:bg-panel-3 hover:text-no" aria-label="Remove pick">
+                    <X size={16} strokeWidth={1.75} />
+                  </button>
                 </div>
-              )}
-            </li>
-          ))}
+                <div className="mt-2 flex items-center gap-2">
+                  <span className={`text-xs font-bold ${l.side === "yes" ? "text-accent" : "text-no"}`}>{l.side === "yes" ? "Yes" : "No"}</span>
+                  {price != null && <span className="tnum ml-auto rounded-md bg-sunk px-2 py-0.5 text-[13px] font-bold">{fmtX(multiplier(price))}</span>}
+                </div>
+                {!combo && (
+                  <div className="mt-3 grid grid-cols-[1fr_96px] items-center gap-2">
+                    <Presets value={l.usdc} onPick={(v) => update(l.marketId, { usdc: v })} />
+                    <StakeInput value={l.usdc} onChange={(v) => update(l.marketId, { usdc: v })} label="Stake in test USDC" />
+                    {quote && <span className="tnum col-span-2 text-right text-xs font-semibold text-muted">Pays {usd(quote.payoutIfWin)}</span>}
+                  </div>
+                )}
+              </motion.li>
+            ))}
+          </AnimatePresence>
         </ul>
-      )}
+      </div>
 
       {legs.length > 0 && (
         <>
-          {combo ? (
-            <div className="mt-4 rounded-xl bg-sunk p-4">
-              {canCombo ? (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-ink-2">{many ? `Combined odds · ${legs.length} picks` : "Odds"}</span>
-                    <span className="tnum font-mono text-lg text-accent">{fmtX(odds)}</span>
+          <div className="perforation" aria-hidden />
+          <div className="space-y-3 p-4 pt-3">
+            {combo ? (
+              <>
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs font-semibold text-ink-2">{many ? `Total odds, ${legs.length} picks` : "Odds"}</span>
+                  <span className="tnum font-display text-2xl font-bold text-accent"><Count value={odds} format={fmtX} /></span>
+                </div>
+                <StakeInput big value={comboStake} onChange={setComboStake} label="Bet stake in test USDC" />
+                <Presets value={comboStake} onPick={setComboStake} />
+                <dl className="tnum space-y-1.5 text-[13px]">
+                  <div className="flex items-baseline justify-between">
+                    <dt className="font-semibold text-ink-2">{many ? "Pays if every pick wins" : "Pays if it wins"}</dt>
+                    <dd className={`font-display text-xl font-bold ${overCap ? "text-no" : "text-ink"}`}><Count value={comboPayout} /></dd>
                   </div>
-                  <div className="mt-3 flex items-center gap-2">
-                    <div className="flex-1"><Presets value={comboStake} onPick={setComboStake} /></div>
-                    <StakeInput value={comboStake} onChange={setComboStake} label="Combo stake in test USDC" />
-                  </div>
-                  <dl className="tnum mt-4 space-y-2 text-sm">
-                    <div className="flex justify-between"><dt className="text-ink-2">{many ? "Pays if every pick wins" : "Pays if it wins"}</dt><dd className={`font-mono ${overCap ? "text-no" : "text-yes"}`}>{usd(comboPayout)}</dd></div>
-                    <div className="flex justify-between"><dt className="text-ink-2">{many ? "Chance all win" : "Chance it wins"}</dt><dd className="font-mono text-ink-2">{pct(allWin)}</dd></div>
-                  </dl>
-                  {tooSafe && <p className="mt-2 text-xs text-no">These odds pay less than {fmtX(MIN_ODDS)}. Add a pick from another story or take the other side</p>}
-                  {overCap && <p className="mt-2 text-xs text-no">Max payout is {usd(MAX_PAYOUT)}. Lower the stake to {usd(Math.floor((MAX_PAYOUT / odds) * 100) / 100)}</p>}
-                  <p className="mt-3 text-xs text-muted">Odds lock when you place{many ? ". Add more picks to grow the multiplier" : ""}. The house pays winners automatically in test USDC</p>
-                </>
-              ) : null}
+                  <div className="flex justify-between"><dt className="text-muted">{many ? "Chance all win" : "Chance it wins"}</dt><dd className="font-semibold text-ink-2">{pct(allWin)}</dd></div>
+                </dl>
+                {tooSafe && <p className="text-xs font-semibold text-no">These odds pay less than {fmtX(MIN_ODDS)}. Add a pick from another story or take the other side</p>}
+                {overCap && <p className="text-xs font-semibold text-no">Max payout is {usd(MAX_PAYOUT)}. Lower the stake to {usd(Math.floor((MAX_PAYOUT / odds) * 100) / 100)}</p>}
+              </>
+            ) : (
+              <>
+                <dl className="tnum space-y-1.5 text-[13px]">
+                  <div className="flex justify-between"><dt className="font-semibold text-ink-2">Total stake</dt><dd className="font-bold">{usd(singlesStake)}</dd></div>
+                  <div className="flex items-baseline justify-between"><dt className="font-semibold text-ink-2">If every pick wins</dt><dd className="font-display text-xl font-bold"><Count value={singlesPayout} /></dd></div>
+                </dl>
+                <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink-2">
+                  <input type="checkbox" checked={acceptChanges} onChange={(e) => setAcceptChanges(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
+                  Accept price changes up to 3%
+                </label>
+              </>
+            )}
+            {short && <p className="text-xs font-semibold text-no">Your wallet has {usd(cash)}. Get test USDC from the + button at the top</p>}
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <button disabled={blocked} onClick={place}
+                className="press h-12 rounded-lg bg-accent px-3 text-[15px] font-bold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span key={label} className="block" initial={{ opacity: 0, y: 6, filter: "blur(2px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, y: -6, filter: "blur(2px)" }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}>{label}</motion.span>
+                </AnimatePresence>
+              </button>
+              <button onClick={share} title="Copy a link that opens this slip" aria-label={copied ? "Link copied" : "Share slip"}
+                className="press grid h-12 w-12 place-items-center rounded-lg bg-panel-2 text-ink-2 hover:bg-panel-3 hover:text-ink">
+                {copied ? <Check size={18} strokeWidth={2} className="text-accent" aria-hidden /> : <Link2 size={18} strokeWidth={1.75} aria-hidden />}
+              </button>
             </div>
-          ) : (
-            <>
-              <dl className="tnum mt-4 space-y-2 text-sm">
-                <div className="flex justify-between"><dt className="text-ink-2">Total stake</dt><dd className="font-mono">{usd(singlesStake)}</dd></div>
-                <div className="flex justify-between"><dt className="text-ink-2">If every pick wins</dt><dd className="font-mono text-yes">{usd(singlesPayout)}</dd></div>
-              </dl>
-              <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-ink-2">
-                <input type="checkbox" checked={acceptChanges} onChange={(e) => setAcceptChanges(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
-                Accept price changes up to 3%
-              </label>
-              <p className="mt-2 text-xs text-muted">Each single trades on pm-AMM and pays out on its own. Claim winnings on the market page</p>
-            </>
-          )}
-          {short && <p className="mt-3 text-xs text-no">Your wallet has {usd(cash)}. Get test USDC from the button at the top</p>}
-          <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
-            <button disabled={blocked} onClick={place}
-              className="h-12 rounded-xl bg-accent px-3 font-medium text-accent-ink transition-colors duration-150 hover:bg-[#f7c457] active:scale-[0.98] disabled:opacity-50">
-              {label}
-            </button>
-            <button onClick={share} title="Copy a link that opens this slip"
-              className="flex h-12 items-center gap-2 rounded-xl px-4 text-sm ring-1 ring-line transition-colors duration-150 hover:bg-panel-2">
-              {copied ? <Check size={16} strokeWidth={1.5} aria-hidden /> : <Link2 size={16} strokeWidth={1.5} aria-hidden />}
-              <span className="sr-only sm:not-sr-only">{copied ? "Copied" : "Share"}</span>
-            </button>
+            <p className="text-[11px] leading-relaxed text-muted">
+              {combo ? "Odds lock when you place. The house pays winners automatically in test USDC" : "Each single trades on pm-AMM and pays out on its own. Claim winnings on the question page"}
+            </p>
           </div>
         </>
       )}
-      {msg && <div className="mt-3 break-all"><Feedback msg={msg} /></div>}
+      {msg && <div className="break-all px-4 pb-4"><Feedback msg={msg} /></div>}
+      {legs.length > 0 && <span className="sr-only" aria-live="polite">{legs.length} of {MAX_LEGS} picks on the slip</span>}
     </div>
   );
 }

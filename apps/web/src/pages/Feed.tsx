@@ -1,18 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, type MarketT, type StoryT } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
-import { clock } from "../lib/format";
 import { decodeSlip, useSlip } from "../lib/slip";
 import { isOpen } from "../components/MarketCard";
-import { LeadStory, NewsRow, StoryCard } from "../components/NewsCard";
+import { EventRow, LeadStory, NewsRow } from "../components/NewsCard";
+import { CATEGORIES } from "../lib/categories";
 import { SlipBody } from "../components/SlipBody";
 import { WinsTicker } from "../components/Wins";
-import { Card, Empty, Skeleton } from "../components/ui";
+import { Empty, Skeleton } from "../components/ui";
 
-const CATS = ["all", "politics", "crypto", "economy", "tech", "business", "entertainment", "sports"] as const;
-type Cat = (typeof CATS)[number];
 
 const shown = (m: MarketT) => m.status !== "draft" && m.status !== "rejected" && m.status !== "voided";
 const upcoming = (m: MarketT) => m.status === "approved" || m.status === "locked";
@@ -36,13 +35,47 @@ function useSharedSlip(stories: StoryT[]) {
     }
     params.delete("slip");
     setParams(params, { replace: true });
-    if (window.innerWidth < 1024) setOpen(true);
+    if (window.innerWidth < 1280) setOpen(true);
   }, [params, stories, add, setOpen, setParams]);
 }
 
+/** One category's open stories under a league-style header. */
+function Group({ cat, stories, acct, marketsOf }: { cat: string; stories: StoryT[]; acct: (m: MarketT) => unknown; marketsOf: (s: StoryT) => MarketT[] }) {
+  const meta = CATEGORIES.find(([c]) => c === cat);
+  const Icon = meta?.[2];
+  const open = stories.flatMap((s) => s.markets).filter(isOpen).length;
+  return (
+    <section aria-label={meta?.[1] ?? cat} className="overflow-hidden rounded-xl bg-panel">
+      <header className="flex h-12 items-center gap-2 border-b border-line px-4">
+        {Icon && <Icon size={18} strokeWidth={1.75} className="text-accent" aria-hidden />}
+        <h2 className="text-sm font-bold capitalize">{meta?.[1] ?? cat}</h2>
+        <span className="tnum text-xs font-semibold text-muted">{open} open</span>
+        <Link to={`/?c=${cat}`} className="ml-auto text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-accent">View all</Link>
+      </header>
+      <div className="stagger divide-y divide-line">{stories.map((s) => <EventRow key={s.id} s={s} markets={marketsOf(s)} acct={acct} />)}</div>
+    </section>
+  );
+}
+
+function CategoryStrip({ cat, count }: { cat: string; count: (c: string) => number }) {
+  const items: [string, string][] = [["all", "All"], ...CATEGORIES.map(([c, l]) => [c, l] as [string, string])];
+  return (
+    <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 lg:hidden" role="group" aria-label="Category">
+      {items.map(([c, label]) => (
+        <Link key={c} to={c === "all" ? "/" : `/?c=${c}`} aria-current={cat === c ? "true" : undefined}
+          className={`press flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-[13px] font-semibold ${cat === c ? "bg-accent text-accent-ink" : "bg-panel text-ink-2 hover:bg-panel-2 hover:text-ink"}`}>
+          {label}{count(c) > 0 && <span className={`tnum text-[11px] ${cat === c ? "text-accent-ink/70" : "text-muted"}`}>{count(c)}</span>}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export function Feed() {
-  const [cat, setCat] = useState<Cat>("all");
+  const [params] = useSearchParams();
+  const cat = params.get("c") ?? "all";
   const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [cat]);
   const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: 30_000 });
   const all = useMemo(() => stories.data ?? [], [stories.data]);
   useSharedSlip(all);
@@ -61,96 +94,57 @@ export function Feed() {
   const bettable = all.filter((s) => inCat(s) && s.markets.some((m) => isOpen(m) || upcoming(m))).sort(rank);
   const lead = bettable.find((s) => s.image_url && openCount(s) > 0) ?? bettable[0];
   const restAll = bettable.filter((s) => s !== lead);
-  const rest = more ? restAll : restAll.slice(0, 12);
+  const perGroup = cat === "all" ? (more ? 99 : 4) : (more ? 999 : 16);
+  const order = cat === "all" ? CATEGORIES.map(([c]) => c) : [cat];
+  const groups = order.map((c) => [c, restAll.filter((s) => s.category === c)] as const).filter(([, ss]) => ss.length > 0)
+    .sort((a, b) => b[1].length - a[1].length);
+  const hidden = groups.reduce((n, [, ss]) => n + Math.max(0, ss.length - perGroup), 0);
   const settled = all.filter((s) => inCat(s) && !bettable.includes(s) && s.markets.some((m) => m.resolution))
     .sort((a, b) => +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 4);
   const news = all.filter((s) => inCat(s) && !s.is_demo && marketsOf(s).length === 0)
-    .sort((a, b) => b.outlets.length - a.outlets.length || +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 16);
-
-  const real = all.filter((s) => !s.is_demo);
-  const outletCount = new Set(real.flatMap((s) => s.outlets)).size;
-  const latest = real.reduce((t, s) => (s.updated_at > t ? s.updated_at : t), "");
-  const liveTotal = all.flatMap((s) => s.markets).filter(isOpen).length;
-  const catCount = (c: Cat) => all.filter((s) => c === "all" || s.category === c).flatMap((s) => s.markets).filter(isOpen).length;
+    .sort((a, b) => b.outlets.length - a.outlets.length || +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 12);
+  const catCount = (c: string) => all.filter((s) => c === "all" || s.category === c).flatMap((s) => s.markets).filter(isOpen).length;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[168px_minmax(0,1fr)_340px]">
-      <aside className="hidden lg:block">
-        <nav className="sticky top-24" aria-label="Categories">
-          <p className="mb-2 px-3 text-xs text-muted">Categories</p>
-          <ul className="space-y-0.5">
-            {CATS.map((c) => (
-              <li key={c}>
-                <button onClick={() => { setCat(c); setMore(false); }} aria-current={cat === c ? "true" : undefined}
-                  className={`flex h-9 w-full items-center rounded-lg px-3 text-sm capitalize transition-colors duration-150 ${cat === c ? "bg-panel-2 text-ink" : "text-ink-2 hover:text-ink"}`}>
-                  {c}<span className="tnum ml-auto font-mono text-xs text-muted">{catCount(c) || ""}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </aside>
-
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0">
-        <header className="mb-6">
-          <h1 className="text-3xl font-medium leading-tight tracking-[-0.02em] sm:text-4xl">Call how today's news ends</h1>
-          <p className="mt-3 max-w-xl text-ink-2">Real headlines, each with questions you can back. Tap the odds to pick, combine picks for a bigger multiplier, and winnings land in your wallet on their own.</p>
-          <p className="tnum mt-4 flex flex-wrap items-center gap-x-2 font-mono text-xs text-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-yes" aria-hidden />
-            <span>{liveTotal} open questions</span><span>· {real.length} stories from {outletCount} outlets</span>
-            {latest && <span>· last report {clock(latest)}</span>}
-          </p>
-        </header>
-
-        <div className="-mx-4 mb-6 flex gap-1 overflow-x-auto px-4 lg:hidden" role="group" aria-label="Category">
-          {CATS.map((c) => (
-            <button key={c} onClick={() => setCat(c)} aria-pressed={cat === c}
-              className={`h-8 shrink-0 rounded-lg px-3 text-sm capitalize transition-colors duration-150 ${cat === c ? "bg-panel-2 text-ink ring-1 ring-line-strong" : "text-ink-2"}`}>{c}</button>
-          ))}
-        </div>
-
-        <WinsTicker />
-
-        {stories.isLoading ? <Skeleton rows={3} /> : stories.isError ? (
-          <Empty title="The news engine is not answering">It may be restarting. This page tries again every 30 seconds.</Empty>
+        <CategoryStrip cat={cat} count={catCount} />
+        {stories.isLoading ? <Skeleton rows={4} /> : stories.isError ? (
+          <Empty title="The news engine is not answering">It may be restarting. This page tries again every 30 seconds</Empty>
         ) : (
-          <div className="rise space-y-12">
-            {lead ? (
-              <section className="space-y-4" aria-label="Open questions">
-                <LeadStory s={lead} markets={marketsOf(lead)} acct={acct} />
-                {rest.length > 0 && <div className="grid gap-4 sm:grid-cols-2">{rest.map((s) => <StoryCard key={s.id} s={s} markets={marketsOf(s)} acct={acct} />)}</div>}
-                {restAll.length > rest.length && (
-                  <button onClick={() => setMore(true)} className="h-10 w-full rounded-xl text-sm text-ink-2 ring-1 ring-line transition-colors duration-150 hover:bg-panel-2 hover:text-ink">
-                    Show {restAll.length - rest.length} more stories
-                  </button>
-                )}
-              </section>
-            ) : <Empty title="No open questions in this category">New questions open as stories are approved. The latest reports are below.</Empty>}
+          <div className="space-y-6">
+            {lead ? <div className="rise"><LeadStory s={lead} markets={marketsOf(lead)} acct={acct} /></div>
+              : <Empty title="No open questions in this category">Questions open within minutes of a story arriving. The latest reports are below</Empty>}
+            <WinsTicker />
+            {groups.map(([c, ss]) => <Group key={c} cat={c} stories={ss.slice(0, perGroup)} acct={acct} marketsOf={marketsOf} />)}
+            {hidden > 0 && (
+              <button onClick={() => setMore(true)} className="press h-11 w-full rounded-xl bg-panel text-sm font-semibold text-ink-2 hover:bg-panel-2 hover:text-ink">
+                Show {hidden} more stories
+              </button>
+            )}
 
             {news.length > 0 && (
-              <section>
-                <div className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-1">
-                  <h2 className="text-lg font-medium">Latest reports</h2>
-                  <span className="pb-px text-sm text-muted">No question on these yet</span>
-                </div>
-                <ul className="grid divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel xl:grid-cols-2 xl:divide-y-0">
-                  {news.map((s) => <NewsRow key={s.id} s={s} />)}
-                </ul>
+              <section className="overflow-hidden rounded-xl bg-panel">
+                <header className="flex h-12 items-center gap-2 border-b border-line px-4">
+                  <h2 className="text-sm font-bold">Latest reports</h2>
+                  <span className="text-xs font-semibold text-muted">No question on these yet</span>
+                </header>
+                <ul className="grid divide-y divide-line md:grid-cols-2 md:divide-y-0">{news.map((s) => <NewsRow key={s.id} s={s} />)}</ul>
               </section>
             )}
 
             {settled.length > 0 && (
-              <section>
-                <h2 className="mb-4 text-lg font-medium">Recently settled</h2>
-                <div className="grid gap-4 sm:grid-cols-2">{settled.map((s) => <StoryCard key={s.id} s={s} markets={marketsOf(s)} acct={acct} />)}</div>
+              <section className="overflow-hidden rounded-xl bg-panel">
+                <header className="flex h-12 items-center border-b border-line px-4"><h2 className="text-sm font-bold">Recently settled</h2></header>
+                <div className="divide-y divide-line">{settled.map((s) => <EventRow key={s.id} s={s} markets={marketsOf(s)} acct={acct} />)}</div>
               </section>
             )}
           </div>
         )}
       </div>
 
-      <aside className="hidden lg:block">
-        <Card className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto"><SlipBody /></Card>
+      <aside className="hidden xl:block" aria-label="Bet slip">
+        <div className="sticky top-[88px] max-h-[calc(100vh-104px)] overflow-y-auto rounded-xl bg-panel"><SlipBody /></div>
       </aside>
     </div>
   );

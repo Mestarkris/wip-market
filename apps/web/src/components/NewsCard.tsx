@@ -1,22 +1,17 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowDown, ArrowUp, Clock, Database } from "lucide-react";
 import type { MarketT, StoryT } from "../lib/api";
 import { DEFAULT_STAKE, useSlip, type Side } from "../lib/slip";
 import { fmtX, multiplier } from "../lib/combo";
 import { clock, outlet, pct, timeLeft } from "../lib/format";
 import { isOpen, Outcome, yesPrice } from "./MarketCard";
+import { CategoryArt } from "./Art";
 
-/** A story photo from the outlet's feed, or a quiet category plate when there is none or it fails to load. */
-export function StoryImage({ src, category, label, className = "" }: { src?: string; category: string; label?: string; className?: string }) {
+/** A story photo from the outlet's feed, or the category's illustration when there is none or it fails to load. */
+export function StoryImage({ src, category, className = "" }: { src?: string; category: string; label?: string; className?: string }) {
   const [failed, setFailed] = useState(false);
-  if (!src || failed) {
-    return (
-      <div className={`grid place-items-center bg-sunk bg-[linear-gradient(var(--color-line)_1px,transparent_1px),linear-gradient(90deg,var(--color-line)_1px,transparent_1px)] bg-[size:32px_32px] ${className}`} aria-hidden>
-        {label ? <span className="tnum font-mono text-4xl font-medium tracking-[-0.02em] text-ink-2">{label}</span>
-          : <span className="font-mono text-xs capitalize text-muted">{category}</span>}
-      </div>
-    );
-  }
+  if (!src || failed) return <CategoryArt category={category} className={`bg-panel ${className}`} />;
   return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className={`bg-sunk object-cover ${className}`} />;
 }
 
@@ -25,16 +20,25 @@ type Acct = (m: MarketT) => unknown;
 /** Where a house question's answer comes from, shown next to its deadline. */
 const SETTLES: [RegExp, string][] = [[/^(game|goals):/, "ESPN score"], [/^stock:/, "Yahoo close"], [/^coin:/, "CoinGecko"],
   [/^wiki(race)?:/, "Wikipedia readers"], [/CoinGecko/, "CoinGecko"]];
-const settlesFrom = (m: MarketT) => SETTLES.find(([re]) => re.test(m.resolution_source))?.[1];
+export const settlesFrom = (m: MarketT) => SETTLES.find(([re]) => re.test(m.resolution_source))?.[1];
 
 /** Under the headline, a house question can say "this story" instead of repeating the headline. */
 const short = (q: string) => q.replace(/“[^”]*”/, "this story");
 
-/** For a price question with no photo, the plate shows the coin ticker instead. */
-const plateLabel = (markets: MarketT[]) => {
-  const m = markets.find((x) => x.template === "PRICE_THRESHOLD");
-  return m ? /Will ([A-Z]{2,6}) be/.exec(m.question)?.[1] : undefined;
-};
+/** Remembers the last price and reports which way it just moved, for a short flash on the tile. */
+function useMove(price: number) {
+  const prev = useRef(price);
+  const [move, setMove] = useState<"up" | "down" | null>(null);
+  useEffect(() => {
+    if (Math.abs(price - prev.current) < 0.0005) return;
+    // a higher chance means a shorter multiplier; the arrow follows the multiplier the bettor sees
+    setMove(price < prev.current ? "up" : "down");
+    prev.current = price;
+    const t = setTimeout(() => setMove(null), 1600);
+    return () => clearTimeout(t);
+  }, [price]);
+  return move;
+}
 
 /** One tap adds this side to the slip; the multiplier is what $1 returns if it wins. */
 export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side: Side; label: string; price: number; compact?: boolean }) {
@@ -43,6 +47,8 @@ export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side:
   const [err, setErr] = useState("");
   const selected = leg?.side === side;
   const tradable = isOpen(m) && (!!m.onchain_pubkey || m.house);
+  const x = multiplier(price);
+  const move = useMove(price);
   function tap() {
     const question = m.option_label ? `${m.group_title}: ${m.option_label}` : m.question;
     const e = toggle({ marketId: m.id, marketPda: m.onchain_pubkey ?? "", storyId: m.story_id, question, side, usdc: DEFAULT_STAKE,
@@ -50,21 +56,42 @@ export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side:
     setErr(e ?? "");
     if (e) setTimeout(() => setErr(""), 3500);
   }
+  const labelTone = m.option_label ? "text-ink-2" : side === "no" ? "text-no" : "text-ink-2";
   return (
     <span className="relative min-w-0">
-      <button onClick={tap} disabled={!tradable} aria-pressed={selected} title={`${pct(price)} chance · $10 returns $${(10 * multiplier(price)).toFixed(2)}`}
-        className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 text-sm ring-1 transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-9" : "h-10"} ${
-          selected ? "bg-accent/10 ring-accent" : "bg-panel-2/60 ring-line hover:ring-line-strong"}`}>
-        <span className={`truncate ${side === "no" && !m.option_label ? "text-no" : m.option_label ? "text-ink" : "text-yes"}`}>{label}</span>
-        <span className={`tnum shrink-0 font-mono ${selected ? "text-accent" : "text-ink"}`}>{fmtX(multiplier(price))}</span>
+      <button onClick={tap} disabled={!tradable} aria-pressed={selected}
+        aria-label={`${label}, ${fmtX(x)}, ${pct(price)} chance. ${selected ? "Remove from" : "Add to"} slip`}
+        className={`press flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-10" : "h-12"} ${
+          selected ? "bg-accent/15 shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "bg-panel-2 hover:bg-panel-3"} ${move === "up" ? "flash-up" : move === "down" ? "flash-down" : ""}`}>
+        <span className={`truncate text-[13px] font-semibold ${selected ? "text-ink" : labelTone}`}>{label}</span>
+        <span className={`tnum flex shrink-0 items-center gap-1 text-[15px] font-bold ${selected ? "text-accent" : "text-ink"}`}>
+          {move === "up" && <ArrowUp size={12} strokeWidth={2.5} className="text-accent" aria-hidden />}
+          {move === "down" && <ArrowDown size={12} strokeWidth={2.5} className="text-no" aria-hidden />}
+          {fmtX(x)}
+        </span>
       </button>
-      {err && <span role="status" className="absolute left-0 top-full z-10 mt-1 w-64 rounded-md bg-panel-2 px-2 py-1 text-xs text-no ring-1 ring-line-strong">{err}</span>}
+      {err && <span role="status" className="absolute left-0 top-full z-10 mt-1 w-64 rounded-lg bg-panel-3 px-3 py-2 text-xs font-semibold text-ink shadow-[var(--shadow-float)]">{err}</span>}
     </span>
   );
 }
 
-/** Markets of a story as bettable rows: option groups as a chip grid, yes/no questions as a pair. */
-export function StoryMarkets({ markets, acct, max = 3 }: { markets: MarketT[]; acct: Acct; max?: number }) {
+/** The quiet source tag every question carries: the public data that settles it. */
+export function SourceTag({ m }: { m: MarketT }) {
+  const src = settlesFrom(m);
+  if (!src) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-sunk px-1.5 py-0.5 text-[11px] font-semibold text-ink-2" title={`Settled from ${src}`}>
+      <Database size={11} strokeWidth={2} className="text-accent" aria-hidden />{src}
+    </span>
+  );
+}
+
+function marketMeta(m: MarketT) {
+  return isOpen(m) ? timeLeft(m.close_time) : m.resolution ? "Settled" : m.status === "live" ? "Awaiting result" : "Opens soon";
+}
+
+/** Markets of a story as bettable rows: option groups as a tile grid, yes/no questions as a pair. */
+export function StoryMarkets({ markets, acct, max = 3, cols = 3 }: { markets: MarketT[]; acct: Acct; max?: number; cols?: 2 | 3 }) {
   const groups = new Map<string, MarketT[]>();
   const singles: MarketT[] = [];
   for (const m of markets) {
@@ -76,87 +103,101 @@ export function StoryMarkets({ markets, acct, max = 3 }: { markets: MarketT[]; a
     ...singles.map((m) => ({ key: `m${m.id}`, title: m.question, ms: [m] })),
   ];
   const shown = blocks.slice(0, max);
+  const grid = cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2";
   return (
     <div className="space-y-4">
       {shown.map((b) => {
         const first = b.ms[0];
-        const src = settlesFrom(first);
-        const meta = (isOpen(first) ? `closes in ${timeLeft(first.close_time)}` : first.resolution ? "settled" : first.status === "live" ? "awaiting result" : "opens soon")
-          + (src ? ` · ${src}` : "");
         return (
           <div key={b.key}>
-            <div className="mb-2 flex items-baseline gap-3">
-              <Link to={b.ms.length > 1 ? `/story/${first.story_id}` : `/market/${first.id}`} className="min-w-0 text-sm leading-snug text-ink-2 transition-colors duration-150 hover:text-ink">{short(b.title)}</Link>
-              <span className="tnum ml-auto shrink-0 font-mono text-xs text-muted">{meta}</span>
+            <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link to={b.ms.length > 1 ? `/story/${first.story_id}` : `/market/${first.id}`} className="min-w-0 text-[13px] font-semibold leading-snug text-ink transition-colors duration-150 hover:text-accent">{short(b.title)}</Link>
+              <span className="ml-auto flex items-center gap-2">
+                <SourceTag m={first} />
+                <span className="tnum inline-flex items-center gap-1 text-[11px] font-semibold text-muted"><Clock size={11} strokeWidth={2} aria-hidden />{marketMeta(first)}</span>
+              </span>
             </div>
             {b.ms.length > 1 ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className={`grid gap-2 ${grid}`}>
                 {[...b.ms].sort((x, y) => yesPrice(y, acct(y)) - yesPrice(x, acct(x))).map((m) =>
-                  m.resolution ? <div key={m.id} className="flex h-9 items-center justify-between rounded-lg bg-sunk px-3 text-sm"><span className="truncate text-ink-2">{m.option_label}</span><Outcome m={m} /></div>
+                  m.resolution ? <div key={m.id} className="flex h-10 items-center justify-between rounded-lg bg-sunk px-3 text-[13px]"><span className="truncate text-ink-2">{m.option_label}</span><Outcome m={m} /></div>
                     : <OddsChip key={m.id} m={m} side="yes" label={m.option_label ?? "Yes"} price={yesPrice(m, acct(m))} compact />)}
               </div>
             ) : first.resolution ? <Outcome m={first} /> : (
               <div className="grid grid-cols-2 gap-2">
-                <OddsChip m={first} side="yes" label="Yes" price={yesPrice(first, acct(first))} />
-                <OddsChip m={first} side="no" label="No" price={1 - yesPrice(first, acct(first))} />
+                <OddsChip m={first} side="yes" label="Yes" price={yesPrice(first, acct(first))} compact />
+                <OddsChip m={first} side="no" label="No" price={1 - yesPrice(first, acct(first))} compact />
               </div>
             )}
           </div>
         );
       })}
-      {blocks.length > max && <Link to={`/story/${markets[0].story_id}`} className="block text-sm text-muted transition-colors duration-150 hover:text-ink">{blocks.length - max} more on this story</Link>}
+      {blocks.length > max && <Link to={`/story/${markets[0].story_id}`} className="inline-block text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-accent">+{blocks.length - max} more on this story</Link>}
     </div>
   );
 }
 
 function Byline({ s }: { s: StoryT }) {
   const src = s.outlets.length > 1 ? `${s.outlets.length} outlets` : outlet(s.outlets[0] ?? s.first_source?.handle ?? "");
+  const live = s.markets.some(isOpen);
   return (
-    <p className="tnum font-mono text-xs text-muted">
-      <span className="capitalize">{s.category}</span> · {src} · {clock(s.updated_at)}
-      {s.stage === "RUMOUR" && <span className="text-accent"> · unconfirmed</span>}
-      {s.is_demo && " · demo"}
+    <p className="tnum flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-muted">
+      {live && <span className="inline-flex items-center gap-1.5 text-accent"><span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />Open</span>}
+      <span className="capitalize text-ink-2">{s.category}</span>
+      <span>{src}</span>
+      <span>{clock(s.updated_at)}</span>
+      {s.stage === "RUMOUR" && <span className="text-gold">Unconfirmed</span>}
+      {s.is_demo && <span>Demo</span>}
     </p>
   );
 }
 
-/** The top story: a big photo with the questions beside it. */
+/** The top story as a banner: headline in display type over a dark field, photo bleeding off the right edge. */
 export function LeadStory({ s, markets, acct }: { s: StoryT; markets: MarketT[]; acct: Acct }) {
   return (
-    <article className="overflow-hidden rounded-2xl border border-line bg-panel md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <Link to={`/story/${s.id}`} className="block"><StoryImage src={s.image_url} category={s.category} label={plateLabel(markets)} className="aspect-[16/10] h-full w-full" /></Link>
-      <div className="flex flex-col p-5 sm:p-6">
+    <article className="relative isolate overflow-hidden rounded-2xl bg-panel">
+      <Link to={`/story/${s.id}`} className="absolute inset-y-0 right-0 -z-10 block w-full md:w-[62%]" tabIndex={-1} aria-hidden>
+        <StoryImage src={s.image_url} category={s.category} className="h-full w-full" />
+        <span className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-panel)_0%,rgb(21_36_47/0.92)_28%,rgb(21_36_47/0.35)_70%,rgb(21_36_47/0.15)_100%)] max-md:bg-[linear-gradient(0deg,var(--color-panel)_38%,rgb(21_36_47/0.6)_70%,rgb(21_36_47/0.2)_100%)]" />
+      </Link>
+      <div className="flex min-h-[340px] flex-col justify-end p-5 pt-40 sm:p-8 md:max-w-[58%] md:pt-8">
         <Byline s={s} />
-        <Link to={`/story/${s.id}`} className="mt-3 text-2xl font-medium leading-tight tracking-[-0.01em] transition-colors duration-150 hover:text-accent">{s.title}</Link>
-        {s.summary && <p className="mt-3 line-clamp-3 text-sm text-ink-2">{s.summary}</p>}
-        <div className="mt-6 border-t border-line pt-5"><StoryMarkets markets={markets} acct={acct} max={2} /></div>
+        <Link to={`/story/${s.id}`} className="mt-3 font-display text-[32px] font-bold uppercase leading-[0.98] tracking-[0.005em] text-balance transition-colors duration-150 hover:text-accent sm:text-[42px]">{s.title}</Link>
+        <div className="mt-6"><StoryMarkets markets={markets} acct={acct} max={1} /></div>
       </div>
     </article>
   );
 }
 
-/** A story in the grid: photo, headline, and its open questions as odds chips. */
-export function StoryCard({ s, markets, acct }: { s: StoryT; markets: MarketT[]; acct: Acct }) {
+/** A story as a sportsbook event row: photo, headline and byline on the left, its odds on the right. */
+export function EventRow({ s, markets, acct }: { s: StoryT; markets: MarketT[]; acct: Acct }) {
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-line bg-panel">
-      <Link to={`/story/${s.id}`} className="block"><StoryImage src={s.image_url} category={s.category} label={plateLabel(markets)} className="aspect-[16/9] w-full" /></Link>
-      <div className="flex flex-1 flex-col p-5">
+    <article className="grid gap-4 p-4 sm:grid-cols-[112px_minmax(0,1fr)] xl:grid-cols-[112px_minmax(0,1fr)_minmax(0,1.1fr)] xl:items-start xl:gap-6">
+      <Link to={`/story/${s.id}`} className="hidden overflow-hidden rounded-lg sm:block" tabIndex={-1} aria-hidden>
+        <StoryImage src={s.image_url} category={s.category} className="aspect-[4/3] w-full transition-transform duration-300 ease-[var(--ease-out)] hover:scale-[1.04]" />
+      </Link>
+      <div className="min-w-0">
         <Byline s={s} />
-        <Link to={`/story/${s.id}`} className="mt-2 line-clamp-3 font-medium leading-snug transition-colors duration-150 hover:text-accent">{s.title}</Link>
-        {markets.length > 0 && <div className="mt-auto pt-5"><div className="border-t border-line pt-4"><StoryMarkets markets={markets} acct={acct} max={2} /></div></div>}
+        <Link to={`/story/${s.id}`} className="mt-1.5 line-clamp-3 text-[15px] font-bold leading-snug transition-colors duration-150 hover:text-accent">{s.title}</Link>
       </div>
+      {markets.length > 0 && <div className="sm:col-span-2 xl:col-span-1"><StoryMarkets markets={markets} acct={acct} max={1} /></div>}
     </article>
   );
+}
+
+/** Kept for pages that still show a story as a card. */
+export function StoryCard(props: { s: StoryT; markets: MarketT[]; acct: Acct }) {
+  return <div className="overflow-hidden rounded-xl bg-panel"><EventRow {...props} /></div>;
 }
 
 /** A headline with no question yet: photo thumbnail and byline. */
 export function NewsRow({ s }: { s: StoryT }) {
   return (
     <li>
-      <Link to={`/story/${s.id}`} className="group grid grid-cols-[88px_minmax(0,1fr)] items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-panel-2">
-        <StoryImage src={s.image_url} category={s.category} className="aspect-[4/3] w-[88px] rounded-lg" />
+      <Link to={`/story/${s.id}`} className="group grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-panel-2">
+        <StoryImage src={s.image_url} category={s.category} className="aspect-[4/3] w-[72px] rounded-md" />
         <div className="min-w-0">
-          <p className="line-clamp-2 text-sm font-medium leading-snug transition-colors duration-150 group-hover:text-accent">{s.title}</p>
+          <p className="line-clamp-2 text-[13px] font-semibold leading-snug transition-colors duration-150 group-hover:text-accent">{s.title}</p>
           <div className="mt-1"><Byline s={s} /></div>
         </div>
       </Link>

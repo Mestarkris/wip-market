@@ -45,7 +45,7 @@ export function TradePanel({ m, acct }: { m: MarketT; acct: MarketAcct | undefin
     return (
       <div className="space-y-3">
         <p className="text-sm">Resolved <span className={`font-mono ${st.winningSide === 1 ? "text-yes" : "text-no"}`}>{st.winningSide === 1 ? "YES" : "NO"}</span>. Each winning share pays $1.00.</p>
-        {wallet && won > 0 && <button disabled={busy} onClick={() => run(() => claim(wallet, m.onchain_pubkey!), `Claimed ${usd(won)}`)} className="h-12 w-full rounded-xl bg-accent font-medium text-accent-ink transition-colors duration-150 hover:bg-[#f7c457] active:scale-[0.98] disabled:opacity-50">Claim {usd(won)}</button>}
+        {wallet && won > 0 && <button disabled={busy} onClick={() => run(() => claim(wallet, m.onchain_pubkey!), `Claimed ${usd(won)}`)} className="h-12 w-full press rounded-lg bg-accent font-bold text-accent-ink hover:bg-accent-hover disabled:opacity-50">Claim {usd(won)}</button>}
         {wallet && won === 0 && <p className="text-sm text-muted">You have no winning shares in this market.</p>}
         <Feedback msg={msg} />
       </div>
@@ -59,7 +59,7 @@ export function TradePanel({ m, acct }: { m: MarketT; acct: MarketAcct | undefin
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Outcome">
         {(["yes", "no"] as const).map((s) => (
           <button key={s} role="radio" aria-checked={side === s} onClick={() => setSide(s)}
-            className={`flex h-12 items-center justify-between rounded-xl px-4 font-medium ring-1 transition-colors duration-150 ${side === s ? (s === "yes" ? "bg-yes/15 text-yes ring-yes/40" : "bg-no/15 text-no ring-no/40") : "text-ink-2 ring-line hover:text-ink"}`}>
+            className={`flex h-12 items-center justify-between rounded-xl px-4 font-semibold ring-1 transition-colors duration-150 ${side === s ? (s === "yes" ? "bg-yes/15 text-yes ring-yes/40" : "bg-no/15 text-no ring-no/40") : "bg-panel-2 text-ink-2 ring-transparent hover:text-ink"}`}>
             {s === "yes" ? "Yes" : "No"} <span className="tnum font-mono text-sm">{cents(s === "yes" ? st.yesPrice : 1 - st.yesPrice)}</span>
           </button>
         ))}
@@ -67,8 +67,8 @@ export function TradePanel({ m, acct }: { m: MarketT; acct: MarketAcct | undefin
       <div>
         <label htmlFor="amt" className="text-sm text-ink-2">Amount in test USDC</label>
         <input id="amt" type="number" min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))}
-          className="tnum mt-2 h-12 w-full rounded-xl border border-line bg-panel-2 px-4 font-mono text-lg outline-none transition-colors duration-150 focus:border-accent" />
-        <div className="mt-2 flex gap-2">{PRESETS.map((v) => <button key={v} onClick={() => setAmount(v)} className={`tnum h-8 flex-1 rounded-lg font-mono text-sm transition-colors duration-150 ${amount === v ? "bg-panel-2 text-ink ring-1 ring-line-strong" : "text-ink-2 ring-1 ring-line hover:text-ink"}`}>${v}</button>)}</div>
+          className="tnum mt-2 h-12 w-full rounded-xl bg-panel-2 px-4 font-mono text-lg outline-none transition-colors duration-150 focus:border-accent" />
+        <div className="mt-2 flex gap-2">{PRESETS.map((v) => <button key={v} onClick={() => setAmount(v)} className={`tnum h-8 flex-1 rounded-lg font-mono text-sm transition-colors duration-150 ${amount === v ? "bg-panel-3 text-ink" : "bg-panel-2 text-ink-2 hover:text-ink"}`}>${v}</button>)}</div>
       </div>
       <dl className="tnum space-y-2 rounded-xl bg-sunk p-4 text-sm">
         <div className="flex justify-between"><dt className="text-ink-2">Pays if {side === "yes" ? "yes" : "no"} wins</dt><dd className="font-mono text-ink">{usd(q.payoutIfWin)}</dd></div>
@@ -76,19 +76,19 @@ export function TradePanel({ m, acct }: { m: MarketT; acct: MarketAcct | undefin
         <div className="flex justify-between"><dt className="text-ink-2">Fee</dt><dd className="font-mono text-ink-2">2% to pm-AMM</dd></div>
       </dl>
       {expired ? <p className="text-sm text-ink-2">Trading closed. The result is being checked against the named source.</p> : !wallet ? (
-        <button onClick={() => setVisible(true)} className="h-12 w-full rounded-xl bg-accent font-medium text-accent-ink transition-colors duration-150 hover:bg-[#f7c457] active:scale-[0.98]">Connect wallet to trade</button>
+        <button onClick={() => setVisible(true)} className="h-12 w-full press rounded-lg bg-accent font-bold text-accent-ink hover:bg-accent-hover">Connect wallet to trade</button>
       ) : (
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <button disabled={busy || amount <= 0 || amount > usdcBal}
             onClick={() => run(() => placeLegs(wallet, [{ marketPda: m.onchain_pubkey!, side, usdc: amount }]), `Bought ${q.shares.toFixed(2)} ${side.toUpperCase()} shares`)}
-            className="h-12 rounded-xl bg-accent font-medium text-accent-ink transition-colors duration-150 hover:bg-[#f7c457] active:scale-[0.98] disabled:opacity-50">{busy ? "Confirm in your wallet" : amount > usdcBal ? "Not enough test USDC" : `Buy ${side === "yes" ? "yes" : "no"} for ${usd(amount || 0)}`}</button>
+            className="h-12 press rounded-lg bg-accent font-bold text-accent-ink hover:bg-accent-hover disabled:opacity-50">{busy ? "Confirm in your wallet" : amount > usdcBal ? "Not enough test USDC" : `Buy ${side === "yes" ? "yes" : "no"} for ${usd(amount || 0)}`}</button>
           <button disabled={busy} title="Add this pick to your Story Slip"
             onClick={() => { const err = addLeg({ marketId: m.id, marketPda: m.onchain_pubkey!, storyId: m.story_id, question: m.question, side, usdc: amount }); setMsg(err ? { ok: false, text: err } : { ok: true, text: "Added to your Story Slip" }); }}
-            className="h-12 rounded-xl px-4 text-sm text-ink ring-1 ring-line transition-colors duration-150 hover:bg-panel-2">Add to slip</button>
+            className="h-12 press rounded-lg bg-panel-2 px-4 text-sm font-semibold text-ink hover:bg-panel-3">Add to slip</button>
         </div>
       )}
       {wallet && (yesBal > 0 || noBal > 0) && !expired && (
-        <div className="tnum rounded-xl border border-line p-4 text-sm">
+        <div className="tnum rounded-xl bg-sunk p-4 text-sm">
           <p className="text-ink-2">Your position, cash out any time at the live price</p>
           {([["yes", yesBal], ["no", noBal]] as const).filter(([, b]) => b > 0).map(([s, b]) => (
             <div key={s} className="mt-2 flex items-center justify-between">
