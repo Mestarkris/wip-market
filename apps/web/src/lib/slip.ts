@@ -4,10 +4,16 @@ import { persist } from "zustand/middleware";
 export type Side = "yes" | "no";
 export type SlipLeg = { marketId: number; marketPda: string; storyId: number; question: string; side: Side; usdc: number };
 
+export type SlipMode = "combo" | "singles";
+
 type SlipState = {
   legs: SlipLeg[];
   open: boolean;
   acceptChanges: boolean;
+  mode: SlipMode;
+  comboStake: number;
+  setMode: (m: SlipMode) => void;
+  setComboStake: (n: number) => void;
   add: (leg: SlipLeg) => string | null;
   /** One-tap from a price button: add, switch side, or remove when the same side is tapped again. */
   toggle: (leg: SlipLeg) => string | null;
@@ -18,7 +24,7 @@ type SlipState = {
   setAcceptChanges: (v: boolean) => void;
 };
 
-export const MAX_LEGS = 5;
+export const MAX_LEGS = 8;
 export const DEFAULT_STAKE = 10;
 /** Slippage allowed when placing: 3% if the user accepts price changes, 0.5% otherwise. */
 export const slippageFor = (acceptChanges: boolean) => (acceptChanges ? 0.03 : 0.005);
@@ -27,6 +33,10 @@ export const useSlip = create<SlipState>()(persist((set, get) => ({
   legs: [],
   open: false,
   acceptChanges: true,
+  mode: "combo",
+  comboStake: 10,
+  setMode: (mode) => set({ mode }),
+  setComboStake: (comboStake) => set({ comboStake }),
   add: (leg) => {
     const legs = get().legs;
     if (legs.some((l) => l.marketId === leg.marketId)) return "This market is already on your slip";
@@ -47,7 +57,7 @@ export const useSlip = create<SlipState>()(persist((set, get) => ({
   clear: () => set({ legs: [] }),
   setOpen: (open) => set({ open }),
   setAcceptChanges: (acceptChanges) => set({ acceptChanges }),
-}), { name: "wip-slip", partialize: (s) => ({ legs: s.legs, acceptChanges: s.acceptChanges }) }));
+}), { name: "wip-slip", partialize: (s) => ({ legs: s.legs, acceptChanges: s.acceptChanges, mode: s.mode, comboStake: s.comboStake }) }));
 
 /** Share format in the URL: ?slip=10y10,12n5 (market id, side, stake). */
 export const encodeSlip = (legs: SlipLeg[]) => legs.map((l) => `${l.marketId}${l.side === "yes" ? "y" : "n"}${l.usdc}`).join(",");

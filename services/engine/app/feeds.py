@@ -1,5 +1,11 @@
 """Curated RSS feeds per category. Outlet = feed domain (used as the Source handle)."""
 FEEDS: dict[str, list[str]] = {
+    "politics": [
+        "https://feeds.bbci.co.uk/news/politics/rss.xml",
+        "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "https://www.theguardian.com/politics/rss",
+        "https://feeds.npr.org/1014/rss.xml",
+    ],
     "crypto": [
         "https://www.coindesk.com/arc/outboundfeeds/rss/",
         "https://decrypt.co/feed",

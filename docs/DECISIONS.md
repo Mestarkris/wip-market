@@ -51,3 +51,19 @@ Avoids downloading an embedding model on a 1 GB / small-disk machine.
 
 ## D9. FastAPI pinned to 0.140.0
 FastAPI >= 0.150 ships a telemetry module that crashes against opentelemetry-api 1.46 (latest available).
+
+## D10. Combos are house-backed; singles stay on pm-AMM
+pm-AMM markets are binary and independent, so a combo (parlay) cannot be built from positions. Singles stay
+non-custodial on pm-AMM. A combo is a fixed-odds bet against the house (the keeper wallet), in test USDC:
+- Quote: the engine multiplies each pick's multiplier (1 / price, price clamped to 3–97%), takes 5% off, caps
+  odds at 100x and payout at $250, and limits the house's total open liability. One pick per story, because
+  picks on the same story move together. The quote lives 120 s.
+- Pay: the player sends the stake to the house's USDC account with the memo `wip-combo:<id>`. The engine reads
+  the transaction from the RPC and checks the signer, the memo, the USDC delta on both sides and that the
+  signature was never used. A payment that lands after the quote expired is refunded, not kept.
+- Settle: lost as soon as one pick loses; won when every pick has a final result (voided picks drop out).
+- Pay out: the keeper claims the payout (`paying`) before sending, so a crash can never pay twice, then sends
+  USDC with the memo `wip-payout:<id>`. Players never claim; the web shows a win card with a chime.
+Multi-option questions ("Who wins?") are one binary market per option sharing a `group_title`. When one option
+is proposed Yes, the others are proposed No.
+Smoke test on devnet: `npm run combo-smoke -- <market ids> [--late]` from `packages/keeper`.

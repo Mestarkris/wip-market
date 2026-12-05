@@ -11,25 +11,44 @@ export type MarketT = {
   resolution_source: string; close_time: string; initial_probability: number; probability_method: string;
   status: string; origin: string; prompt_version: string; parent_market_id: number | null; required_parent_outcome: string | null;
   onchain_pubkey: string | null; create_signature: string | null; last_yes_price: number | null; is_demo: boolean;
+  group_title: string | null; option_label: string | null;
   claim_source: SourceT | null; resolution: ResolutionT | null;
-  story?: { id: number; title: string; category: string; stage: string };
+  story?: { id: number; title: string; category: string; stage: string; image_url?: string };
 };
 export type EventT = { kind: string; text: string; url: string; at: string };
 export type StoryT = {
   id: number; title: string; category: string; stage: string; status: string; is_demo: boolean;
-  created_at: string; updated_at: string; article_count: number; outlets: string[]; first_source: SourceT | null;
+  image_url: string; summary: string; created_at: string; updated_at: string; article_count: number; outlets: string[]; first_source: SourceT | null;
   markets: MarketT[];
-  articles?: { id: number; title: string; url: string; outlet: string; summary: string; published_at: string }[];
+  articles?: { id: number; title: string; url: string; outlet: string; summary: string; image_url: string; published_at: string }[];
   events?: EventT[]; ethics_flags?: string[];
 };
 export type MarketDetailT = MarketT & { snapshots: { yes_price: number; at: string }[]; events: EventT[]; children: MarketT[] };
+
+export type ComboLegT = {
+  market_id: number; question: string; option_label: string | null; group_title: string | null; story_id: number;
+  side: "yes" | "no"; price: number; odds: number; result: "pending" | "won" | "lost" | "void";
+};
+export type ComboT = {
+  id: number; wallet: string; stake: number; odds: number; potential_payout: number; payout: number | null;
+  status: "quoted" | "open" | "settled" | "paying" | "paid" | "expired"; result: "pending" | "won" | "lost" | "void" | "refund";
+  expires_at: string; deposit_sig: string | null; payout_sig: string | null; created_at: string; settled_at: string | null;
+  paid_at: string | null; memo: string; legs: ComboLegT[];
+};
+export type ComboConfigT = { house: string; mint: string; edge: number; max_payout: number; max_odds: number; min_legs: number; max_legs: number; quote_secs: number };
+export type WinT = { id: number; wallet: string; payout: number; odds: number; legs: number; paid_at: string; payout_sig: string };
 
 async function req<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
   const res = await fetch(ENGINE_URL + path, {
     ...init,
     headers: { "content-type": "application/json", ...(token ? { "x-admin-token": token } : {}), ...(init.headers ?? {}) },
   });
-  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text;
+    try { const j = JSON.parse(text); detail = typeof j.detail === "string" ? j.detail : text; } catch { /* plain text */ }
+    throw new Error(detail || res.statusText);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -39,6 +58,14 @@ export const api = {
   markets: (status = "live") => req<MarketT[]>(`/markets?status=${status}`),
   market: (id: number) => req<MarketDetailT>(`/markets/${id}`),
   leaderboard: () => req<SourceT[]>("/sources/leaderboard"),
+  combos: {
+    config: () => req<ComboConfigT>("/combos/config"),
+    quote: (wallet: string, stake: number, legs: { market_id: number; side: "yes" | "no" }[]) =>
+      req<ComboT>("/combos/quote", { method: "POST", body: JSON.stringify({ wallet, stake, legs }) }),
+    pay: (id: number, signature: string) => req<ComboT>(`/combos/${id}/pay`, { method: "POST", body: JSON.stringify({ signature }) }),
+    mine: (wallet: string) => req<ComboT[]>(`/combos?wallet=${wallet}`),
+    wins: () => req<WinT[]>("/wins"),
+  },
   dispute: (id: number, reason: string) => req(`/markets/${id}/dispute`, { method: "POST", body: JSON.stringify({ reason }) }),
   admin: {
     drafts: (t: string) => req<MarketT[]>("/admin/drafts", {}, t),

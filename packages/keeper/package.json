@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "tsx --env-file-if-exists=../../.env src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "combo-smoke": "tsx --env-file-if-exists=../../.env src/combo-smoke.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",

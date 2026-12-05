@@ -32,6 +32,13 @@ def propose(db: Session, market: Market, outcome: str, confidence: float, eviden
     db.add(StoryEvent(story_id=market.story_id, kind="proposed",
                       text=f"Proposed {outcome.upper()} for “{market.question}” ({confidence:.0%} confidence)"))
     db.commit()
+    if outcome == "yes" and market.group_title:
+        # one option won, so every other option in the group loses
+        siblings = db.scalars(select(Market).where(Market.story_id == market.story_id, Market.group_title == market.group_title,
+                                                   Market.id != market.id, Market.status == "live")).all()
+        for sib in siblings:
+            if not sib.resolution:
+                propose(db, sib, "no", confidence, evidence, f"“{market.option_label}” won this question", proposer, now)
     return r
 
 
@@ -145,4 +152,6 @@ def run_resolution_cycle(db: Session) -> dict:
     for r in pending:
         finalize(db, r.market, now=now)
         stats["finalized"] += 1
+    from .combos import settle
+    stats["combos"] = settle(db)
     return stats

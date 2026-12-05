@@ -7,7 +7,7 @@ import { cents, pct, sourceName, timeLeft, usd, utc } from "../lib/format";
 import { Dateline, DemoTag, ProbBar } from "./ui";
 
 export const TYPE_LABEL: Record<string, string> = {
-  CONFIRMATION: "Confirmation", BINARY_DEADLINE: "Will it happen", PRICE_THRESHOLD: "Price",
+  CONFIRMATION: "Confirmation", BINARY_DEADLINE: "Will it happen", PRICE_THRESHOLD: "Price", MULTI_OPTION: "Pick one",
 };
 
 export function typeLabel(m: MarketT) {

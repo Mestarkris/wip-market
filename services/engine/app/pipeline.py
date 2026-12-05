@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .cluster import assign_articles
 from .drafting import run_drafting
-from .ingest import ingest_all
+from .ingest import backfill_images, ingest_all
 
 log = logging.getLogger("wip.pipeline")
 
@@ -14,6 +14,11 @@ def run_news_cycle(db: Session) -> dict:
     new = ingest_all(db)
     touched = assign_articles(db)
     drafts = run_drafting(db, touched)
-    stats = {"new_articles": new, "stories_touched": len(touched), "drafts": drafts}
+    try:
+        photos = backfill_images(db)
+    except Exception as exc:  # photos are nice to have; never block the cycle
+        log.warning("image backfill failed: %s", exc)
+        photos = 0
+    stats = {"new_articles": new, "stories_touched": len(touched), "drafts": drafts, "photos": photos}
     log.info("news cycle %s", stats)
     return stats

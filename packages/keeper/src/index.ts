@@ -6,6 +6,7 @@
  */
 import { signerClient, marketView, sdk, web3 } from "./pm.ts";
 import { startActionsServer } from "./actions.ts";
+import { payCombos } from "./payouts.ts";
 
 const ENGINE = process.env.ENGINE_URL ?? "http://127.0.0.1:8000";
 const TOKEN = process.env.KEEPER_TOKEN ?? "dev-keeper";
@@ -77,7 +78,8 @@ async function snapshot() {
 }
 
 async function tick() {
-  for (const [name, fn] of [["create", createPending], ["resolve", resolvePending], ["snapshot", snapshot]] as const) {
+  const payouts = () => payCombos(api, connection, kp, log);
+  for (const [name, fn] of [["payouts", payouts], ["create", createPending], ["resolve", resolvePending], ["snapshot", snapshot]] as const) {
     try { await fn(); } catch (e) { log(`${name} cycle error: ${explain(e)}`); }
   }
 }

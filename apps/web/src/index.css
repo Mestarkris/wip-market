@@ -44,3 +44,14 @@ body { font-family: var(--font-sans); font-size: 15px; line-height: 1.45; -webki
 .wallet-adapter-modal-wrapper { background: var(--color-panel) !important; border-radius: 16px !important; font-family: var(--font-sans) !important; }
 .wallet-adapter-modal-title { font-weight: 500 !important; font-size: 20px !important; }
 .wallet-adapter-dropdown-list { background: var(--color-panel-2) !important; border-radius: 10px !important; font-family: var(--font-sans) !important; }
+
+/* win celebration: the card settles in, a little confetti falls once */
+@keyframes win-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
+.win-card { animation: win-in 360ms var(--ease-out) both; }
+@keyframes confetti-fall {
+  0% { opacity: 1; transform: translate(0, -8px) rotate(0); }
+  100% { opacity: 0; transform: translate(var(--drift), 150px) rotate(var(--rot)); }
+}
+.confetti span { position: absolute; top: 0; width: 6px; height: 10px; border-radius: 1px; opacity: 0;
+  animation: confetti-fall 1.2s cubic-bezier(.2,.6,.4,1) both; }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }

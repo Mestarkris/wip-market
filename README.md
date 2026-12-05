@@ -14,7 +14,8 @@ Built for the Solana Foundation *Perps and Prediction Markets* hackathon (Predic
 designs, AMMs, resolution and oracles, tools for creating markets). Devnet only, test USDC.
 
 ## What works today
-- **News → storylines:** RSS from 14 outlets across crypto, economy, tech, entertainment and sports. Articles
+- **News → storylines:** RSS from 18 outlets across politics, crypto, economy, tech, entertainment and sports,
+  with each story's photo from its feed (or the article's og:image). Articles
   are grouped into stories, harmful topics (death, violence, disasters, minors…) are blocked in code.
 - **Market drafting, free by default:** each story gets 0–3 drafts from fixed templates (confirmation,
   deadline, price threshold), with rules, a named resolution source, a deadline and opening odds.
@@ -29,8 +30,14 @@ designs, AMMs, resolution and oracles, tools for creating markets). Devnet only,
   with liquidity.
 - **Trading:** buy YES/NO, see "$10 → $X if YES wins", cash out at the live price, claim after resolution.
   Slippage limits come from an on-chain simulation of the exact trade.
-- **Story Slip:** up to 5 legs from different storylines, placed with one wallet approval. Same-story legs are
-  blocked because they move together.
+- **News-first home with odds:** every story shows its photo and its questions as one-tap multipliers
+  ("Yes 2.40x"). Multiple-choice questions ("Who wins?") show one chip per option.
+- **Slip, two ways:** *Singles* trade on pm-AMM, up to 8 in one wallet approval. *Combo* multiplies the picks'
+  odds into one fixed-odds bet against the house wallet, paid in test USDC. The engine checks the stake
+  transfer on-chain, settles the combo when its picks resolve, and the keeper pays winners automatically.
+  No claim step: a win card with a short chime appears, and a public ticker lists recent wins (see D10).
+- **Dashboard:** wallet balance, money in play, winnings, net result, a P&L chart and every combo with its
+  on-chain stake and payout transactions.
 - **Optimistic resolution:** price markets settle themselves from CoinGecko; other markets are proposed by the
   admin or by the AI resolver (free Google News search + the configured LLM) with evidence → 10-minute public
   dispute window → final → keeper settles on pm-AMM.

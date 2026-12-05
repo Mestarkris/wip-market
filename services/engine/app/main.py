@@ -6,19 +6,21 @@ import time
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
+from . import combos as C
 from . import resolver
-from .config import ADMIN_TOKEN, CORS_ORIGINS, INGEST_INTERVAL_SECS, KEEPER_TOKEN, llm_provider
-from .db import Market, PriceSnapshot, SessionLocal, Source, Story, StoryEvent, init_db, utcnow
+from .config import (ADMIN_TOKEN, COMBO_EDGE, COMBO_MAX_ODDS, COMBO_MAX_PAYOUT, COMBO_QUOTE_SECS, CORS_ORIGINS,
+                     INGEST_INTERVAL_SECS, KEEPER_PUBKEY, KEEPER_TOKEN, USDC_MINT, llm_provider)
+from .db import Combo, Market, PriceSnapshot, SessionLocal, Source, Story, StoryEvent, init_db, utcnow
 from .drafting import draft_for_story
 from .ingest import get_or_create_source
 from .pipeline import run_news_cycle
-from .serialize import market_out, resolution_out, source_out, story_out
+from .serialize import iso, market_out, resolution_out, source_out, story_out
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("wip.api")
@@ -247,8 +249,15 @@ def redraft(story_id: int, db: Session = Depends(get_db)):
     return [market_out(m) for m in draft_for_story(db, s)]
 
 
+class OptionIn(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    probability: float = Field(gt=0, lt=1)
+
+
 class ManualMarketIn(BaseModel):
     story_title: str
+    image_url: str = ""
+    options: list[OptionIn] | None = Field(default=None, min_length=2, max_length=8)
     category: str = "other"
     question: str
     rules_text: str
@@ -268,11 +277,27 @@ def manual_market(body: ManualMarketIn, db: Session = Depends(get_db)):
     from .rules import short_name
     src = get_or_create_source(db, body.source_handle)
     s = Story(title=body.story_title, category=body.category, stage="RUMOUR" if body.template == "CONFIRMATION" else "DEVELOPING", first_source_id=src.id,
-              is_demo=body.is_demo, analyzed_article_count=1)
+              is_demo=body.is_demo, analyzed_article_count=1, image_url=body.image_url)
     db.add(s)
     db.flush()
     db.add(StoryEvent(story_id=s.id, kind="article", text=f"{src.handle}: {body.story_title}"))
     close = utcnow() + timedelta(minutes=body.minutes_open)
+    if body.options:
+        # One binary market per option; "Yes" on an option means that option wins. Probabilities are normalised.
+        total = sum(o.probability for o in body.options)
+        made = []
+        for o in body.options:
+            q = f"{body.question} ({o.label})"
+            m = Market(story_id=s.id, template="MULTI_OPTION", question=q[:300], short_name=short_name(f"{o.label}: {body.question}"),
+                       rules_text=f"{body.rules_text}\nThis option resolves Yes only if \"{o.label}\" is the outcome; every other option resolves No.",
+                       resolution_source=body.resolution_source, close_time=close,
+                       initial_probability=min(0.95, max(0.05, o.probability / total)), status="approved",
+                       origin="demo" if body.is_demo else "manual", claim_source_id=src.id, is_demo=body.is_demo,
+                       group_title=body.question, option_label=o.label)
+            db.add(m)
+            made.append(m)
+        db.commit()
+        return [market_out(m, with_story=True) for m in made]
     m = Market(story_id=s.id, template=body.template, question=body.question, short_name=short_name(body.question),
                rules_text=body.rules_text, resolution_source=body.resolution_source, close_time=close,
                initial_probability=body.initial_probability, status="approved",
@@ -287,6 +312,96 @@ def manual_market(body: ManualMarketIn, db: Session = Depends(get_db)):
                       required_parent_outcome=body.follow_up_if, is_demo=body.is_demo))
     db.commit()
     return market_out(m, with_story=True)
+
+
+# ---------- house combos ----------
+_PUBKEY = r"^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+
+
+@app.get("/combos/config")
+def combos_config():
+    return {"house": KEEPER_PUBKEY, "mint": USDC_MINT, "edge": COMBO_EDGE, "max_payout": COMBO_MAX_PAYOUT,
+            "max_odds": COMBO_MAX_ODDS, "min_legs": C.MIN_LEGS, "max_legs": C.MAX_LEGS, "quote_secs": COMBO_QUOTE_SECS}
+
+
+class ComboLegIn(BaseModel):
+    market_id: int
+    side: str = Field(pattern="^(yes|no)$")
+
+
+class QuoteIn(BaseModel):
+    wallet: str = Field(pattern=_PUBKEY)
+    stake: float
+    legs: list[ComboLegIn]
+
+
+@app.post("/combos/quote")
+def combo_quote(body: QuoteIn, db: Session = Depends(get_db)):
+    try:
+        return C.combo_out(C.quote(db, body.wallet, body.stake, [(l.market_id, l.side) for l in body.legs]))
+    except C.ComboError as e:
+        raise HTTPException(400, str(e))
+
+
+class PayIn(BaseModel):
+    signature: str = Field(min_length=64, max_length=128)
+
+
+@app.post("/combos/{combo_id}/pay")
+def combo_pay(combo_id: int, body: PayIn, db: Session = Depends(get_db)):
+    c = db.get(Combo, combo_id)
+    if not c:
+        raise HTTPException(404, "combo not found")
+    try:
+        return C.combo_out(C.confirm_payment(db, c, body.signature))
+    except C.ComboError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/combos")
+def list_combos(wallet: str = Query(pattern=_PUBKEY), db: Session = Depends(get_db)):
+    cs = db.scalars(select(Combo).where(Combo.wallet == wallet, Combo.status != "quoted", Combo.status != "expired")
+                    .order_by(Combo.created_at.desc()).limit(100)).all()
+    return [C.combo_out(c) for c in cs]
+
+
+@app.get("/wins")
+def recent_wins(db: Session = Depends(get_db)):
+    cs = db.scalars(select(Combo).where(Combo.status == "paid", Combo.result == "won")
+                    .order_by(Combo.paid_at.desc()).limit(20)).all()
+    return [{"id": c.id, "wallet": C.short_wallet(c.wallet), "payout": c.payout, "odds": c.odds, "legs": len(c.legs),
+             "paid_at": iso(c.paid_at), "payout_sig": c.payout_sig} for c in cs]
+
+
+@app.get("/keeper/combos-to-pay", dependencies=[Depends(keeper)])
+def combos_to_pay(db: Session = Depends(get_db)):
+    return [{"id": c.id, "wallet": c.wallet, "amount": c.payout, "result": c.result, "memo": f"wip-payout:{c.id}"}
+            for c in C.to_pay(db)]
+
+
+@app.post("/keeper/combos/{combo_id}/paying", dependencies=[Depends(keeper)])
+def combo_paying(combo_id: int, db: Session = Depends(get_db)):
+    """Claim a payout before sending it, so a crash can never pay the same combo twice."""
+    c = db.get(Combo, combo_id)
+    if not c or c.status != "settled" or not c.payout:
+        raise HTTPException(409, "not payable")
+    c.status = "paying"
+    db.commit()
+    return {"ok": True}
+
+
+class PaidIn(BaseModel):
+    signature: str
+
+
+@app.post("/keeper/combos/{combo_id}/paid", dependencies=[Depends(keeper)])
+def combo_paid(combo_id: int, body: PaidIn, db: Session = Depends(get_db)):
+    c = db.get(Combo, combo_id)
+    if not c or c.status != "paying":
+        raise HTTPException(409, "not being paid")
+    c.status, c.payout_sig, c.paid_at = "paid", body.signature, utcnow()
+    db.commit()
+    return C.combo_out(c)
 
 
 # ---------- keeper ----------

@@ -30,21 +30,24 @@ def market_out(m: Market, with_story: bool = False):
            "prompt_version": m.prompt_version, "parent_market_id": m.parent_market_id,
            "required_parent_outcome": m.required_parent_outcome, "onchain_pubkey": m.onchain_pubkey,
            "create_signature": m.create_signature, "last_yes_price": m.last_yes_price, "is_demo": m.is_demo,
+           "group_title": m.group_title, "option_label": m.option_label,
            "claim_source": source_out(m.claim_source), "resolution": resolution_out(m.resolution)}
     if with_story:
-        out["story"] = {"id": m.story.id, "title": m.story.title, "category": m.story.category, "stage": m.story.stage}
+        out["story"] = {"id": m.story.id, "title": m.story.title, "category": m.story.category, "stage": m.story.stage,
+                        "image_url": m.story.image_url}
     return out
 
 
 def story_out(s: Story, full: bool = False):
     outlets = sorted({a.outlet for a in s.articles})
     out = {"id": s.id, "title": s.title, "category": s.category, "stage": s.stage, "status": s.status,
-           "is_demo": s.is_demo, "created_at": iso(s.created_at), "updated_at": iso(s.updated_at),
+           "is_demo": s.is_demo, "image_url": s.image_url, "summary": next((a.summary for a in s.articles if a.summary), "")[:280],
+           "created_at": iso(s.created_at), "updated_at": iso(s.updated_at),
            "article_count": len(s.articles), "outlets": outlets, "first_source": source_out(s.first_source),
            "markets": [market_out(m) for m in s.markets if m.status not in ("draft", "rejected", "voided")]}
     if full:
         out["articles"] = [{"id": a.id, "title": a.title, "url": a.url, "outlet": a.outlet, "summary": a.summary,
-                            "published_at": iso(a.published_at)} for a in s.articles]
+                            "image_url": a.image_url, "published_at": iso(a.published_at)} for a in s.articles]
         out["events"] = [{"kind": e.kind, "text": e.text, "url": e.url, "at": iso(e.at)} for e in s.events]
         out["ethics_flags"] = [f for f in s.ethics_flags.split(",") if f]
     return out

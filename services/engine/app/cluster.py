@@ -58,6 +58,8 @@ def assign_articles(db: Session) -> list[Story]:
             stories.append(best)
             story_tokens[best.id] = set()
         art.story_id = best.id
+        if not best.image_url and art.image_url:
+            best.image_url = art.image_url
         best.updated_at = utcnow()
         story_tokens[best.id] |= t
         db.add(StoryEvent(story_id=best.id, kind="article", text=f"{art.outlet}: {art.title}", url=art.url,

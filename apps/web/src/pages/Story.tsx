@@ -4,7 +4,8 @@ import { ArrowLeft, CircleCheck, CircleDot, ExternalLink, FileText, Flag, Scale,
 import { api } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
 import { clock, outlet } from "../lib/format";
-import { MarketRow } from "../components/MarketCard";
+import { isOpen, MarketRow } from "../components/MarketCard";
+import { StoryImage, StoryMarkets } from "../components/NewsCard";
 import { Card, DemoTag, Empty, Skeleton, STAGE_LABEL } from "../components/ui";
 
 const ICON: Record<string, LucideIcon> = {
@@ -22,15 +23,19 @@ export function Story() {
   const at = STAGES.indexOf(s.stage);
   const articles = [...(s.articles ?? [])].reverse();
   const src = s.first_source;
+  const acct = (m: (typeof s.markets)[number]) => (m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined);
+  const open = s.markets.filter(isOpen);
+  const rest = s.markets.filter((m) => !isOpen(m));
 
   return (
     <div className="rise grid gap-8 lg:grid-cols-[1fr_360px]">
       <div className="min-w-0">
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-ink-2 transition-colors duration-150 hover:text-ink">
-          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden /> Markets
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden /> News
         </Link>
         <div className="mt-6 flex items-center gap-3 text-sm text-ink-2"><span className="capitalize">{s.category}</span>{s.is_demo && <DemoTag />}</div>
         <h1 className="mt-3 text-3xl font-medium leading-tight tracking-[-0.01em]">{s.title}</h1>
+        {s.image_url && <StoryImage src={s.image_url} category={s.category} className="mt-6 aspect-[16/8] w-full rounded-2xl" />}
 
         <ol className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs" aria-label="Story stage">
           {STAGES.map((st, i) => (
@@ -43,9 +48,9 @@ export function Story() {
 
         <section className="mt-10">
           <h2 className="mb-3 font-medium">Questions on this story</h2>
-          {s.markets.length ? (
-            <div className="space-y-2">{s.markets.map((m) => <MarketRow key={m.id} m={m} acct={m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined} />)}</div>
-          ) : <p className="text-ink-2">No question has been approved for this story yet</p>}
+          {open.length > 0 && <div className="mb-4 rounded-2xl border border-line bg-panel p-5"><StoryMarkets markets={open} acct={acct} max={20} /></div>}
+          {rest.length > 0 && <div className="space-y-2">{rest.map((m) => <MarketRow key={m.id} m={m} acct={acct(m)} />)}</div>}
+          {s.markets.length === 0 && <p className="text-ink-2">No question has been approved for this story yet</p>}
           {src && (
             <p className="mt-4 text-sm text-ink-2">
               First reported by <span className="text-ink">{outlet(src.handle)}</span>

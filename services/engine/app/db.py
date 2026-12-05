@@ -43,6 +43,7 @@ class Story(Base):
     analyzed_article_count: Mapped[int] = mapped_column(Integer, default=0)
     ethics_flags: Mapped[str] = mapped_column(Text, default="")
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    image_url: Mapped[str] = mapped_column(String(1000), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -60,6 +61,7 @@ class Article(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     outlet: Mapped[str] = mapped_column(String(200))
     category_hint: Mapped[str] = mapped_column(String(40), default="other")
+    image_url: Mapped[str] = mapped_column(String(1000), default="")
     published_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"))
     story_id: Mapped[int | None] = mapped_column(ForeignKey("stories.id"), nullable=True)
@@ -103,6 +105,9 @@ class Market(Base):
     create_signature: Mapped[str | None] = mapped_column(String(128), nullable=True)
     last_yes_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # multi-option questions: each option is its own binary market sharing a group title
+    group_title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    option_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     story: Mapped[Story] = relationship(back_populates="markets")
@@ -138,9 +143,62 @@ class PriceSnapshot(Base):
     at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class Combo(Base):
+    """A house-backed combo: stake paid to the keeper in test USDC at fixed odds, paid out by the keeper.
+
+    status: quoted -> open (payment verified on-chain) -> settled -> paying -> paid
+    result: pending | won | lost | void (every leg voided) | refund (payment landed after the quote expired)
+    """
+    __tablename__ = "combos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    wallet: Mapped[str] = mapped_column(String(64), index=True)
+    stake: Mapped[float] = mapped_column(Float)
+    odds: Mapped[float] = mapped_column(Float)
+    potential_payout: Mapped[float] = mapped_column(Float)
+    payout: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="quoted")
+    result: Mapped[str] = mapped_column(String(10), default="pending")
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    deposit_sig: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
+    payout_sig: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    legs: Mapped[list["ComboLeg"]] = relationship(back_populates="combo", cascade="all, delete-orphan")
+
+
+class ComboLeg(Base):
+    __tablename__ = "combo_legs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    combo_id: Mapped[int] = mapped_column(ForeignKey("combos.id"), index=True)
+    market_id: Mapped[int] = mapped_column(ForeignKey("markets.id"))
+    side: Mapped[str] = mapped_column(String(3))                # yes|no
+    price: Mapped[float] = mapped_column(Float)                 # price of this side when quoted
+    odds: Mapped[float] = mapped_column(Float)                  # 1 / price
+    result: Mapped[str] = mapped_column(String(8), default="pending")   # pending|won|lost|void
+    combo: Mapped[Combo] = relationship(back_populates="legs")
+    market: Mapped[Market] = relationship()
+
+
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
+# Columns added after the first deploy; create_all does not alter existing tables.
+_ADDED_COLUMNS = {
+    "stories": {"image_url": "VARCHAR(1000) DEFAULT ''"},
+    "articles": {"image_url": "VARCHAR(1000) DEFAULT ''"},
+    "markets": {"group_title": "VARCHAR(300)", "option_label": "VARCHAR(120)"},
+}
+
+
 def init_db() -> None:
+    from sqlalchemy import inspect, text
     Base.metadata.create_all(engine)
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in _ADDED_COLUMNS.items():
+            have = {c["name"] for c in insp.get_columns(table)}
+            for name, ddl in cols.items():
+                if name not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))

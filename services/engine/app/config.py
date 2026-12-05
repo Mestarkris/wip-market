@@ -58,3 +58,14 @@ def llm_provider() -> str:
     openai_ready = bool(LLM_API_KEY) or "localhost" in LLM_BASE_URL or "127.0.0.1" in LLM_BASE_URL
     # "auto" never picks the paid Claude API on its own: free endpoint if configured, else rules only
     return "openai" if openai_ready else "none"
+
+# ---- house combos (test USDC on Solana devnet) ----
+SOLANA_RPC_URL = os.getenv("SOLANA_RPC_URL", "https://api.devnet.solana.com")
+KEEPER_PUBKEY = os.getenv("KEEPER_PUBKEY", "FacFLvNU4JH8sQrmYffwg3gECgoas3e4igSwqeAAhmFe")
+USDC_MINT = os.getenv("USDC_MINT", "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ")
+USDC_DECIMALS = 6
+COMBO_EDGE = float(os.getenv("COMBO_EDGE", "0.05"))           # house margin on combined odds
+COMBO_MAX_PAYOUT = float(os.getenv("COMBO_MAX_PAYOUT", "250"))
+COMBO_MAX_ODDS = float(os.getenv("COMBO_MAX_ODDS", "100"))
+COMBO_HOUSE_LIMIT = float(os.getenv("COMBO_HOUSE_LIMIT", "2000"))  # total payout the house will owe at once
+COMBO_QUOTE_SECS = int(os.getenv("COMBO_QUOTE_SECS", "120"))

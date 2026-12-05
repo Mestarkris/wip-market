@@ -90,20 +90,27 @@ function ManageCard({ m, token, act }: { m: MarketT; token: string; act: (fn: ()
 }
 
 function DemoForm({ token, act }: { token: string; act: (fn: () => Promise<unknown>, ok: string) => void }) {
-  const [f, setF] = useState({ story_title: "", question: "", rules_text: "", resolution_source: "", minutes_open: 30, initial_probability: 0.5, source_handle: "", follow_up_question: "", category: "crypto" });
+  const [f, setF] = useState({ story_title: "", question: "", rules_text: "", resolution_source: "", minutes_open: 30, initial_probability: 0.5, source_handle: "", follow_up_question: "", category: "crypto", image_url: "", options: "" });
   const set = (k: string, v: string | number) => setF({ ...f, [k]: v });
   return (
     <Card>
       <h2 className="font-medium">Create a demo market by hand</h2>
       <p className="mt-1 text-sm text-ink-2">For walkthroughs and testing. Marked as demo everywhere it appears</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        {([["story_title", "Story headline"], ["question", "Question (ends with ?)"], ["rules_text", "Rules: what counts as YES"], ["resolution_source", "Resolution source"], ["source_handle", "First source (e.g. @leaker)"], ["follow_up_question", "Optional follow-up if YES"]] as const).map(([k, label]) => (
+        {([["story_title", "Story headline"], ["question", "Question (ends with ?)"], ["rules_text", "Rules: what counts as YES"], ["resolution_source", "Resolution source"], ["source_handle", "First source (e.g. @leaker)"], ["follow_up_question", "Optional follow-up if YES"], ["image_url", "Photo URL (https)"], ["category", "Category (politics, crypto…)"]] as const).map(([k, label]) => (
           <input key={k} value={f[k]} onChange={(e) => set(k, e.target.value)} placeholder={label} className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm" />
         ))}
+        <textarea value={f.options} onChange={(e) => set("options", e.target.value)} rows={3} placeholder={"Multiple choice: one option per line with its chance\nLabour, 50\nReform, 30"}
+          className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm sm:col-span-2" />
         <label className="text-sm text-muted">Minutes open <input type="number" min={10} value={f.minutes_open} onChange={(e) => set("minutes_open", Number(e.target.value))} className="ml-2 w-20 rounded-lg border border-line bg-panel-2 px-2 py-1" /></label>
         <label className="text-sm text-muted">Opening YES % <input type="number" min={5} max={95} value={Math.round(f.initial_probability * 100)} onChange={(e) => set("initial_probability", Number(e.target.value) / 100)} className="ml-2 w-20 rounded-lg border border-line bg-panel-2 px-2 py-1" /></label>
       </div>
-      <button className="mt-4 h-9 rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink" onClick={() => act(() => api.admin.manual(token, { ...f, source_handle: f.source_handle || "demo.wip", follow_up_question: f.follow_up_question || null }), "Demo market approved: the keeper will open it")}>Create</button>
+      <button className="mt-4 h-9 rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink" onClick={() => {
+        const options = f.options.split("\n").map((l) => l.split(",")).filter((p) => p[0]?.trim())
+          .map(([label, chance]) => ({ label: label.trim(), probability: Math.max(1, Number(chance) || 10) / 100 }));
+        act(() => api.admin.manual(token, { ...f, source_handle: f.source_handle || "demo.wip", follow_up_question: f.follow_up_question || null,
+          options: options.length >= 2 ? options : null }), options.length >= 2 ? `${options.length} options approved: the keeper opens one market per option` : "Demo market approved: the keeper will open it");
+      }}>Create</button>
     </Card>
   );
 }
