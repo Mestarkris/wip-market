@@ -15,6 +15,8 @@ Builders, tried in order; a story gets at most two questions and never the same 
 """
 import logging
 import math
+import re
+import threading
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
@@ -31,6 +33,7 @@ FRESH_HOURS = 36          # stories touched this recently get house questions
 MAX_STORIES = 60          # at most this many stories with open house questions at once
 PER_CYCLE = 12            # lookups are slow-ish free APIs, so open a few stories per news cycle
 MIN_READERS = 400         # a Wikipedia page needs this many daily readers to be worth a question
+_lock = threading.Lock()           # the worker and the admin 'run now' button must not open the same story twice
 _tried: dict[int, datetime] = {}   # story id -> updated_at when we last found nothing to ask
 
 
@@ -56,6 +59,11 @@ def _nice(n: float) -> int:
 
 def _usd(x: float) -> str:
     return f"${x:,.2f}" if x < 1000 else f"${x:,.0f}"
+
+
+def _name(page: str) -> str:
+    """'Amazon (company)' -> 'Amazon' for display; the spec keeps the exact page title."""
+    return re.sub(r" \([^)]*\)$", "", page)
 
 
 def _norm(ps: list[float]) -> list[float]:
@@ -197,9 +205,9 @@ def build_race(story: Story, ctx: dict) -> list[Market] | None:
     share = [r / sum(recent) for r in recent]
     ps = _norm([0.75 * s + 0.25 / len(subs) for s in share])
     names = [p for p, _ in subs]
-    title = f"Who gets the most Wikipedia readers on {_day(target)}: " + " or ".join(names) + "?"
+    title = f"Who gets the most Wikipedia readers on {_day(target)}: " + " or ".join(map(_name, names)) + "?"
     pages = "|".join(names)
-    opts = [(n, f"wikirace:{target}:{pages}#{n}", p) for n, p in zip(names, ps)]
+    opts = [(_name(n), f"wikirace:{target}:{pages}#{n}", p) for n, p in zip(names, ps)]
     return _group(story, "RACE", title, _wiki_close(target), _wiki_rules(names, target), opts)
 
 
@@ -219,7 +227,7 @@ def build_bands(story: Story, ctx: dict) -> list[Market] | None:
     below, above = sum(v < lo for v in week), sum(v > hi for v in week)
     ps = _norm([(below + 1) / (len(week) + 3), (len(week) - below - above + 1) / (len(week) + 3), (above + 1) / (len(week) + 3)])
     target = utcnow().date() + timedelta(days=1)
-    title = f"How many people read about {page} on Wikipedia on {_day(target)}? Yesterday: {_k(last)}"
+    title = f"How many people read about {_name(page)} on Wikipedia on {_day(target)}? Yesterday: {_k(last)}"
     opts = [(f"Under {_k(lo)}", f"wiki:{target}:{page}#0-{lo - 1}", ps[0]),
             (f"{_k(lo)}–{_k(hi)}", f"wiki:{target}:{page}#{lo}-{hi}", ps[1]),
             (f"Over {_k(hi)}", f"wiki:{target}:{page}#{hi + 1}-999999999", ps[2])]
@@ -235,8 +243,8 @@ def build_duel(story: Story, ctx: dict) -> list[Market] | None:
     target = utcnow().date() + timedelta(days=1)
     la, lb = sorted(av.items())[-1][1], sorted(bv.items())[-1][1]
     pa = min(0.85, max(0.15, la / (la + lb)))
-    title = f"{a} or {b}: who gets more Wikipedia readers on {_day(target)}?"
-    opts = [(a, f"wikirace:{target}:{a}|{b}#{a}", round(pa, 4)), (b, f"wikirace:{target}:{a}|{b}#{b}", round(1 - pa, 4))]
+    title = f"{_name(a)} or {_name(b)}: who gets more Wikipedia readers on {_day(target)}?"
+    opts = [(_name(a), f"wikirace:{target}:{a}|{b}#{a}", round(pa, 4)), (_name(b), f"wikirace:{target}:{a}|{b}#{b}", round(1 - pa, 4))]
     return _group(story, "DUEL", title, _wiki_close(target), _wiki_rules([a, b], target), opts)
 
 
@@ -262,7 +270,15 @@ def open_for(story: Story, rival: tuple[str, dict] | None = None) -> tuple[list[
 
 def ensure_questions(db: Session, now: datetime | None = None) -> int:
     """Give fresh stories without an open house question their own questions. Returns stories opened."""
-    now = now or utcnow()
+    if not _lock.acquire(blocking=False):
+        return 0
+    try:
+        return _ensure(db, now or utcnow())
+    finally:
+        _lock.release()
+
+
+def _ensure(db: Session, now: datetime) -> int:
     open_ids = set(db.scalars(select(Market.story_id).where(Market.origin == ORIGIN, Market.status == "live",
                                                             Market.prompt_version == VERSION, Market.close_time > now)).all())
     room = min(PER_CYCLE, MAX_STORIES - len(open_ids))

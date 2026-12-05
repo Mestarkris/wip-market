@@ -17,7 +17,7 @@ import httpx
 from .config import OFFLINE
 
 log = logging.getLogger("wip.signals")
-UA = {"User-Agent": "wip-market/0.1 (devnet prediction-market demo)"}
+UA = {"User-Agent": "wip-market/0.1 (+https://github.com/mestarkris/wip-market; devnet demo)"}
 _cache: dict[str, tuple[float, object]] = {}
 
 
@@ -99,6 +99,8 @@ def wiki_page(name: str, sport: bool = False) -> str | None:
     desc = d.get("description") or ""
     if sport and not _SPORTY.search(f"{desc} {d.get('extract', '')[:300]}"):
         return None
+    if not sport and re.search(r"football club|soccer club|rugby (union |league )?club", desc, re.I):
+        return None                       # 'New York City UPS' is not about York City F.C.
     if not _specific(desc) or re.match(r"(Marketing|List|History|Timeline|Outline) of ", d.get("title", "")):
         return None
     return d.get("title")
