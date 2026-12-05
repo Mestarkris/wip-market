@@ -208,6 +208,8 @@ def _fixture(league: str, e: dict) -> dict | None:
                                           t["team"].get("location"), t["team"].get("name")) if n}
     f = {"league": league, "id": e["id"], "at": datetime.fromisoformat(e["date"].replace("Z", "+00:00")).replace(tzinfo=None),
          "league_name": "", "home": teams["home"]["team"]["displayName"], "away": teams["away"]["team"]["displayName"],
+         "home_short": teams["home"]["team"].get("shortDisplayName") or teams["home"]["team"]["displayName"],
+         "away_short": teams["away"]["team"].get("shortDisplayName") or teams["away"]["team"]["displayName"],
          "home_names": names(teams["home"]), "away_names": names(teams["away"]),
          "state": e.get("status", {}).get("type", {}).get("state"), "detail": e.get("status", {}).get("type", {}).get("name", ""),
          "completed": e.get("status", {}).get("type", {}).get("completed", False),

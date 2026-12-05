@@ -46,7 +46,7 @@ def world(monkeypatch):
         TOMORROW - timedelta(days=7 - i): v for i, v in enumerate(views.get(page, []))})
     monkeypatch.setattr(S, "views_on", lambda page, day: published.get((page, day)))
     game = {"league": "soccer/eng.1", "id": "401", "at": utcnow() + timedelta(days=1), "league_name": "English Premier League",
-            "home": "Everton", "away": "Fulham", "p": (0.426, 0.294, 0.333), "total": 2.5, "p_over": 0.48}
+            "home": "Everton", "away": "Fulham", "home_short": "Everton", "away_short": "Fulham", "p": (0.426, 0.294, 0.333), "total": 2.5, "p_over": 0.48}
     monkeypatch.setattr(S, "find_fixture", lambda names, **kw: (game, "Everton") if "Everton" in names else None)
     results: dict[str, dict] = {}
     monkeypatch.setattr(S, "game_result", lambda league, event_id, day: results.get(event_id))
@@ -64,7 +64,7 @@ def test_questions_use_the_story_own_names_and_numbers(db, world):
     race, bands = groups[titles[0]], groups[titles[1]]
     assert [m.option_label for m in race] == ["Keir Starmer", "Kemi Badenoch"]
     assert race[0].initial_probability > race[1].initial_probability          # Starmer has more readers
-    assert "Keir Starmer" in titles[1] and "Yesterday: 3.4k" in titles[1]
+    assert titles[1].startswith("Keir Starmer: Wikipedia readers") and all(len(t) <= 40 for t in titles)
     assert [m.option_label for m in bands] == ["Under 2.4k", "2.4k–4.2k", "Over 4.2k"]
     for g in groups.values():
         assert abs(sum(m.initial_probability for m in g) - 1) < 0.01

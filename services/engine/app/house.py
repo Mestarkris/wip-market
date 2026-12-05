@@ -41,10 +41,6 @@ def is_house(m: Market) -> bool:
     return m.origin == ORIGIN
 
 
-def _day(d: date) -> str:
-    return f"{d:%a} {d.day} {d:%b}"
-
-
 def _k(n: float) -> str:
     return f"{n / 1000:.1f}k".replace(".0k", "k") if n >= 1000 else f"{n:.0f}"
 
@@ -105,7 +101,7 @@ def build_match(story: Story, ctx: dict) -> list[Market] | None:
         opts.append(("Draw", f"game:{key}:draw", pd or 0.27))
     opts.append((f["away"], f"game:{key}:away", pa))
     opts = [(lbl, spec, p) for (lbl, spec, _), p in zip(opts, _norm([o[2] for o in opts]))]
-    title = f"{f['home']} v {f['away']}, {_day(f['at'].date())} {f['at']:%H:%M} UTC: who wins?"
+    title = f"{f['home_short']} v {f['away_short']}: who wins?"
     line = "Opening odds follow the DraftKings line on ESPN. " if f["p"] else ""
     rules = (f"{f['league_name'] or 'League'} game. Settled from the final score on ESPN ({S.game_url(f['league'], f['id'])}). "
              f"{line}Betting closes at kick-off. A postponed or abandoned game is void and stakes are returned.")
@@ -120,7 +116,7 @@ def build_goals(story: Story, ctx: dict) -> list[Market] | None:
     unit = "goals" if f["league"].startswith("soccer/") else "points"
     line, p_over = f["total"], f["p_over"] or 0.5
     key = f"{f['league']}:{f['id']}:{f['at']:%Y%m%d}"
-    title = f"{f['home']} v {f['away']}: total {unit} over or under {line:g}?"
+    title = f"{f['home_short']} v {f['away_short']}: total {unit}"
     rules = (f"Adds both teams' final scores on ESPN ({S.game_url(f['league'], f['id'])}); the line is DraftKings' total. "
              "Betting closes at kick-off. A postponed or abandoned game is void and stakes are returned.")
     opts = [(f"Over {line:g}", f"goals:{key}:over:{line}", round(p_over, 4)),
@@ -144,7 +140,7 @@ def build_stock(story: Story, ctx: dict) -> list[Market] | None:
     while d.weekday() >= 5:
         d += timedelta(days=1)
     lo, hi = last * (1 - band), last * (1 + band)
-    title = f"Where does {name} ({ticker}) close on {_day(d)}? Last close {_usd(last)}"
+    title = f"{name} close on {d:%a}"
     rules = (f"Settled from the official {d:%-d %b} close on Yahoo Finance ({S.stock_url(ticker)}). Betting closes at "
              "the market open. If the market is shut that day the question is void and stakes are returned.")
     opts = [(f"Below {_usd(lo)}", f"stock:{ticker}:{d}:0-{lo:.4f}", 0.27),
@@ -165,7 +161,7 @@ def build_coin(story: Story, ctx: dict) -> list[Market] | None:
         return None
     close = (utcnow() + timedelta(hours=24)).replace(minute=0, second=0, microsecond=0)
     lo, hi = spot * 0.98, spot * 1.02
-    title = f"{ticker} is at {_usd(spot)}. Where is it at {close:%a %H:%M} UTC?"
+    title = f"{ticker} price in 24h"
     rules = f"Settled from the CoinGecko {ticker}/USD spot price at the first check after the deadline ({prices.source_url(coin_id)})."
     opts = [(f"Below {_usd(lo)}", f"coin:{coin_id}:0-{lo:.6f}", 0.3),
             (f"{_usd(lo)}–{_usd(hi)}", f"coin:{coin_id}:{lo:.6f}-{hi:.6f}", 0.4),
@@ -205,7 +201,7 @@ def build_race(story: Story, ctx: dict) -> list[Market] | None:
     share = [r / sum(recent) for r in recent]
     ps = _norm([0.75 * s + 0.25 / len(subs) for s in share])
     names = [p for p, _ in subs]
-    title = f"Who gets the most Wikipedia readers on {_day(target)}: " + " or ".join(map(_name, names)) + "?"
+    title = f"Most read on Wikipedia, {target:%a}"
     pages = "|".join(names)
     opts = [(_name(n), f"wikirace:{target}:{pages}#{n}", p) for n, p in zip(names, ps)]
     return _group(story, "RACE", title, _wiki_close(target), _wiki_rules(names, target), opts)
@@ -227,7 +223,7 @@ def build_bands(story: Story, ctx: dict) -> list[Market] | None:
     below, above = sum(v < lo for v in week), sum(v > hi for v in week)
     ps = _norm([(below + 1) / (len(week) + 3), (len(week) - below - above + 1) / (len(week) + 3), (above + 1) / (len(week) + 3)])
     target = utcnow().date() + timedelta(days=1)
-    title = f"How many people read about {_name(page)} on Wikipedia on {_day(target)}? Yesterday: {_k(last)}"
+    title = f"{_name(page)}: Wikipedia readers {target:%a}"
     opts = [(f"Under {_k(lo)}", f"wiki:{target}:{page}#0-{lo - 1}", ps[0]),
             (f"{_k(lo)}–{_k(hi)}", f"wiki:{target}:{page}#{lo}-{hi}", ps[1]),
             (f"Over {_k(hi)}", f"wiki:{target}:{page}#{hi + 1}-999999999", ps[2])]
@@ -243,7 +239,7 @@ def build_duel(story: Story, ctx: dict) -> list[Market] | None:
     target = utcnow().date() + timedelta(days=1)
     la, lb = sorted(av.items())[-1][1], sorted(bv.items())[-1][1]
     pa = min(0.85, max(0.15, la / (la + lb)))
-    title = f"{_name(a)} or {_name(b)}: who gets more Wikipedia readers on {_day(target)}?"
+    title = f"More read on Wikipedia, {target:%a}"
     opts = [(_name(a), f"wikirace:{target}:{a}|{b}#{a}", round(pa, 4)), (_name(b), f"wikirace:{target}:{a}|{b}#{b}", round(1 - pa, 4))]
     return _group(story, "DUEL", title, _wiki_close(target), _wiki_rules([a, b], target), opts)
 
