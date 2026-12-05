@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type Side = "yes" | "no";
-export type SlipLeg = { marketId: number; marketPda: string; storyId: number; question: string; side: Side; usdc: number };
+/** marketPda is "" for house questions, which have no pm-AMM market; price is the yes price when tapped. */
+export type SlipLeg = { marketId: number; marketPda: string; storyId: number; question: string; side: Side; usdc: number; price?: number };
 
 export type SlipMode = "combo" | "singles";
 

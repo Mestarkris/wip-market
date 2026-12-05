@@ -18,7 +18,8 @@ from .config import (COMBO_EDGE, COMBO_HOUSE_LIMIT, COMBO_MAX_ODDS, COMBO_MAX_PA
 from .db import Combo, ComboLeg, Market, utcnow
 
 log = logging.getLogger("wip.combos")
-MIN_LEGS, MAX_LEGS = 2, 8
+MIN_LEGS, MAX_LEGS = 1, 8
+MIN_ODDS = 1.1
 MIN_PRICE, MAX_PRICE = 0.03, 0.97
 LATE_GRACE_SECS = 60
 
@@ -48,7 +49,7 @@ def open_liability(db: Session) -> float:
 
 def quote(db: Session, wallet: str, stake: float, legs: list[tuple[int, str]]) -> Combo:
     if not (MIN_LEGS <= len(legs) <= MAX_LEGS):
-        raise ComboError(f"A combo has {MIN_LEGS} to {MAX_LEGS} picks")
+        raise ComboError(f"A bet has {MIN_LEGS} to {MAX_LEGS} picks")
     if len({mid for mid, _ in legs}) != len(legs):
         raise ComboError("Each question can be in a combo once")
     if not (1 <= stake <= 1000):
@@ -59,10 +60,10 @@ def quote(db: Session, wallet: str, stake: float, legs: list[tuple[int, str]]) -
     rows = []
     for mid, side in legs:
         m = markets.get(mid)
-        if not m or m.status != "live" or not m.onchain_pubkey:
+        if not m or m.status != "live" or not (m.onchain_pubkey or m.origin == "house"):
             raise ComboError(f"Question #{mid} is not open for trading")
         if m.close_time <= now + timedelta(minutes=2):
-            raise ComboError(f"Question #{mid} closes too soon for a combo")
+            raise ComboError(f"Question #{mid} closes too soon to bet on")
         if side not in ("yes", "no"):
             raise ComboError("Side must be yes or no")
         if m.story_id in stories:
@@ -71,8 +72,8 @@ def quote(db: Session, wallet: str, stake: float, legs: list[tuple[int, str]]) -
         price = side_price(m, side)
         rows.append((m, side, price, round(1 / price, 4)))
     odds = combined_odds([r[3] for r in rows])
-    if odds < 1.5:
-        raise ComboError("These picks are too likely to pay more than the stake")
+    if odds < MIN_ODDS:
+        raise ComboError("This pick is too likely to pay more than the stake. Add another pick or choose the other side")
     payout = round(stake * odds, 2)
     if payout > COMBO_MAX_PAYOUT:
         raise ComboError(f"Max payout is ${COMBO_MAX_PAYOUT:,.0f}. Lower the stake to ${COMBO_MAX_PAYOUT / odds:,.2f} or less")
@@ -154,8 +155,21 @@ def confirm_payment(db: Session, combo: Combo, signature: str, tx: dict | None =
         combo.status, combo.result, combo.payout, combo.settled_at = "settled", "refund", combo.stake, utcnow()
     else:
         combo.status = "open"
+        move_house_lines(combo)
     db.commit()
     return combo
+
+
+def move_house_lines(combo: Combo) -> None:
+    """House odds move with the money: each backed side gets a little shorter for the next bettor."""
+    step = min(0.03, combo.stake / 2000)
+    for leg in combo.legs:
+        m = leg.market
+        if m.origin != "house":
+            continue
+        p = m.last_yes_price if m.last_yes_price is not None else m.initial_probability
+        p = p + step if leg.side == "yes" else p - step
+        m.last_yes_price = round(min(0.95, max(0.05, p)), 4)
 
 
 # ---------- settlement ----------

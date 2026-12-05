@@ -30,7 +30,7 @@ def market_out(m: Market, with_story: bool = False):
            "prompt_version": m.prompt_version, "parent_market_id": m.parent_market_id,
            "required_parent_outcome": m.required_parent_outcome, "onchain_pubkey": m.onchain_pubkey,
            "create_signature": m.create_signature, "last_yes_price": m.last_yes_price, "is_demo": m.is_demo,
-           "group_title": m.group_title, "option_label": m.option_label,
+           "group_title": m.group_title, "option_label": m.option_label, "house": m.origin == "house",
            "claim_source": source_out(m.claim_source), "resolution": resolution_out(m.resolution)}
     if with_story:
         out["story"] = {"id": m.story.id, "title": m.story.title, "category": m.story.category, "stage": m.story.stage,

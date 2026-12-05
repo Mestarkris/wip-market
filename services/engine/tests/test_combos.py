@@ -57,8 +57,8 @@ def test_quote_rules(db):
         q = c.post("/combos/quote", json={"wallet": W, "stake": 10, "legs": legs}).json()
         assert q["status"] == "quoted" and q["odds"] == round(2 * 2 * 0.95, 2) and q["potential_payout"] == 38.0
         assert q["memo"] == f"wip-combo:{q['id']}"
-        one = c.post("/combos/quote", json={"wallet": W, "stake": 10, "legs": legs[:1]})
-        assert one.status_code == 400
+        one = c.post("/combos/quote", json={"wallet": W, "stake": 10, "legs": legs[:1]}).json()
+        assert one["odds"] == 1.9 and len(one["legs"]) == 1     # a single pick is a one-leg bet
         big = c.post("/combos/quote", json={"wallet": W, "stake": 900, "legs": legs})
         assert big.status_code == 400 and "Max payout" in big.json()["detail"]
 

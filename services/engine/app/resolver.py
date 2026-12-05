@@ -11,6 +11,7 @@ from . import prices
 from .config import DISPUTE_WINDOW_SECS, llm_provider
 from .db import Market, Resolution, StoryEvent, utcnow
 from .schemas import ResolutionOut
+from .house import propose_coverage
 
 log = logging.getLogger("wip.resolver")
 MIN_CONFIDENCE = 0.8
@@ -140,10 +141,14 @@ def run_resolution_cycle(db: Session) -> dict:
     due = db.scalars(select(Market).where(Market.status == "live", Market.close_time <= now)).all()
     ai_on = llm_provider() != "none"
     for m in due:
+        if m.resolution:
+            continue   # settled by a sibling option earlier in this loop
         try:
-            if m.template == "PRICE_THRESHOLD" and price_propose(db, m):
+            if m.origin == "house" and propose_coverage(db, m):
                 stats["proposed"] += 1
-            elif ai_on and m.template != "PRICE_THRESHOLD" and ai_propose(db, m):
+            elif m.template == "PRICE_THRESHOLD" and price_propose(db, m):
+                stats["proposed"] += 1
+            elif ai_on and m.origin != "house" and m.template != "PRICE_THRESHOLD" and ai_propose(db, m):
                 stats["proposed"] += 1
         except Exception as exc:
             log.warning("resolver failed for market %s: %s", m.id, exc)

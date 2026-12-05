@@ -11,7 +11,7 @@ import { SlipBody } from "./SlipBody";
 export function SlipDrawer() {
   const { legs, open, setOpen, mode, comboStake } = useSlip();
   const onFeed = useLocation().pathname === "/";
-  const stake = mode === "combo" && legs.length > 1 ? comboStake : legs.reduce((s, l) => s + (l.usdc || 0), 0);
+  const stake = mode === "combo" || legs.some((l) => !l.marketPda) ? comboStake : legs.reduce((s, l) => s + (l.usdc || 0), 0);
   const hideOnDesktop = onFeed ? "lg:hidden" : "";
 
   return (
@@ -20,7 +20,7 @@ export function SlipDrawer() {
         <button onClick={() => setOpen(true)} aria-expanded={open}
           className={`fixed inset-x-4 bottom-4 z-30 flex h-12 items-center gap-3 rounded-xl bg-panel-2 px-4 text-sm ring-1 ring-line-strong shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors duration-150 hover:bg-[#2a2a2c] sm:inset-x-auto sm:right-6 sm:bottom-6 ${hideOnDesktop}`}>
           <Layers size={16} strokeWidth={1.5} aria-hidden />
-          <span className="font-medium">{mode === "combo" && legs.length > 1 ? "Combo" : "Slip"}</span>
+          <span className="font-medium">{legs.length > 1 ? "Combo" : "Bet slip"}</span>
           <span className="tnum ml-auto font-mono text-ink-2">{legs.length} pick{legs.length === 1 ? "" : "s"} · {usd(stake)}</span>
         </button>
       )}

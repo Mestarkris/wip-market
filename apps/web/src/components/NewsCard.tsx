@@ -22,6 +22,9 @@ export function StoryImage({ src, category, label, className = "" }: { src?: str
 
 type Acct = (m: MarketT) => unknown;
 
+/** Under the headline, a house question can say "this story" instead of repeating the headline. */
+const short = (q: string) => q.replace(/“[^”]*”/, "this story");
+
 /** For a price question with no photo, the plate shows the coin ticker instead. */
 const plateLabel = (markets: MarketT[]) => {
   const m = markets.find((x) => x.template === "PRICE_THRESHOLD");
@@ -34,10 +37,11 @@ export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side:
   const toggle = useSlip((s) => s.toggle);
   const [err, setErr] = useState("");
   const selected = leg?.side === side;
-  const tradable = isOpen(m) && !!m.onchain_pubkey;
+  const tradable = isOpen(m) && (!!m.onchain_pubkey || m.house);
   function tap() {
     const question = m.option_label ? `${m.group_title}: ${m.option_label}` : m.question;
-    const e = toggle({ marketId: m.id, marketPda: m.onchain_pubkey!, storyId: m.story_id, question, side, usdc: DEFAULT_STAKE });
+    const e = toggle({ marketId: m.id, marketPda: m.onchain_pubkey ?? "", storyId: m.story_id, question, side, usdc: DEFAULT_STAKE,
+      price: side === "yes" ? price : 1 - price });
     setErr(e ?? "");
     if (e) setTimeout(() => setErr(""), 3500);
   }
@@ -75,7 +79,7 @@ export function StoryMarkets({ markets, acct, max = 3 }: { markets: MarketT[]; a
         return (
           <div key={b.key}>
             <div className="mb-2 flex items-baseline gap-3">
-              <Link to={b.ms.length > 1 ? `/story/${first.story_id}` : `/market/${first.id}`} className="min-w-0 text-sm leading-snug text-ink-2 transition-colors duration-150 hover:text-ink">{b.title}</Link>
+              <Link to={b.ms.length > 1 ? `/story/${first.story_id}` : `/market/${first.id}`} className="min-w-0 text-sm leading-snug text-ink-2 transition-colors duration-150 hover:text-ink">{short(b.title)}</Link>
               <span className="tnum ml-auto shrink-0 font-mono text-xs text-muted">{meta}</span>
             </div>
             {b.ms.length > 1 ? (

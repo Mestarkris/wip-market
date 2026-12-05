@@ -11,7 +11,7 @@ export type MarketT = {
   resolution_source: string; close_time: string; initial_probability: number; probability_method: string;
   status: string; origin: string; prompt_version: string; parent_market_id: number | null; required_parent_outcome: string | null;
   onchain_pubkey: string | null; create_signature: string | null; last_yes_price: number | null; is_demo: boolean;
-  group_title: string | null; option_label: string | null;
+  group_title: string | null; option_label: string | null; house: boolean;
   claim_source: SourceT | null; resolution: ResolutionT | null;
   story?: { id: number; title: string; category: string; stage: string; image_url?: string };
 };

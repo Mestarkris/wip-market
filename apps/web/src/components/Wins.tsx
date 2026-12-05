@@ -90,7 +90,7 @@ export function WinWatcher() {
       <div className="win-card relative rounded-2xl border border-line-strong bg-panel p-5 shadow-[0_16px_48px_rgba(0,0,0,0.5)]">
         <div className="flex items-center gap-2 text-sm text-ink-2">
           <Trophy size={16} strokeWidth={1.5} className="text-accent" aria-hidden />
-          Combo #{win.id} won
+          Bet #{win.id} won
           <button onClick={toggleSound} className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors duration-150 hover:bg-panel-2 hover:text-ink" aria-label={sound ? "Mute win sound" : "Turn win sound on"}>
             {sound ? <Volume2 size={16} strokeWidth={1.5} /> : <VolumeX size={16} strokeWidth={1.5} />}
           </button>
@@ -99,7 +99,7 @@ export function WinWatcher() {
           </button>
         </div>
         <p className="tnum mt-2 font-mono text-4xl font-medium text-yes">+{usd(win.payout ?? 0)}</p>
-        <p className="tnum mt-2 text-sm text-ink-2">{win.legs.length} picks at {fmtX(win.odds)} on a {usd(win.stake)} stake. Already in your wallet</p>
+        <p className="tnum mt-2 text-sm text-ink-2">{win.legs.length > 1 ? `${win.legs.length} picks` : "1 pick"} at {fmtX(win.odds)} on a {usd(win.stake)} stake. Already in your wallet</p>
         {win.payout_sig && (
           <a href={explorerTx(win.payout_sig)} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 text-sm text-ink-2 transition-colors duration-150 hover:text-ink">
             View the payout on Solana <ExternalLink size={14} strokeWidth={1.5} aria-hidden />
@@ -122,7 +122,7 @@ export function WinsTicker() {
         {list.slice(0, 10).map((w, i) => (
           <li key={w.id} className={`tnum shrink-0 font-mono text-xs text-muted ${i === 0 ? "rise" : ""}`}>
             <a href={explorerTx(w.payout_sig)} target="_blank" rel="noreferrer" className="transition-colors duration-150 hover:text-ink">
-              {w.wallet} won <span className="text-yes">{usd(w.payout)}</span> · {w.legs} picks at {fmtX(w.odds)} · {ago(w.paid_at)}
+              {w.wallet} won <span className="text-yes">{usd(w.payout)}</span> · {w.legs > 1 ? `${w.legs} picks` : "1 pick"} at {fmtX(w.odds)} · {ago(w.paid_at)}
             </a>
           </li>
         ))}

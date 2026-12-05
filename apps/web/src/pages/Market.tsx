@@ -9,15 +9,17 @@ import { explorerAddr } from "../lib/config";
 import { hostname, pct, sourceName, timeLeft, utc } from "../lib/format";
 import { PriceChart } from "../components/PriceChart";
 import { TradePanel } from "../components/TradePanel";
-import { MarketRow, typeLabel } from "../components/MarketCard";
+import { isOpen, MarketRow, typeLabel } from "../components/MarketCard";
+import { OddsChip } from "../components/NewsCard";
+import { SlipBody } from "../components/SlipBody";
 import { Card, Dateline, DemoTag, Empty, Skeleton, Stage } from "../components/ui";
 
 const DRAFTED_BY: Record<string, string> = {
-  heuristic: "rules engine", "free-llm": "language model", claude: "Claude", manual: "an editor",
+  heuristic: "rules engine", house: "the house", "free-llm": "language model", claude: "Claude", manual: "an editor",
 };
 const METHOD: Record<string, string> = {
   market_consensus: "market consensus", historical_base_rate: "historical base rate",
-  analyst_consensus: "analyst consensus", model_estimate: "model estimate",
+  analyst_consensus: "analyst consensus", model_estimate: "model estimate", house_line: "house line, moves with bets",
 };
 
 export function Market() {
@@ -104,7 +106,21 @@ export function Market() {
           </section>
         )}
       </div>
-      <div><Card className="lg:sticky lg:top-24"><TradePanel m={m} acct={acct} /></Card></div>
+      <div>
+        <Card className="lg:sticky lg:top-24">
+          {m.house ? (
+            <div className="space-y-5">
+              {isOpen(m) && (
+                <div className="grid grid-cols-2 gap-2">
+                  <OddsChip m={m} side="yes" label={m.option_label ?? "Yes"} price={p} />
+                  {!m.option_label && <OddsChip m={m} side="no" label="No" price={1 - p} />}
+                </div>
+              )}
+              <SlipBody />
+            </div>
+          ) : <TradePanel m={m} acct={acct} />}
+        </Card>
+      </div>
     </div>
   );
 }

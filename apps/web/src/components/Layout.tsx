@@ -68,7 +68,7 @@ export function Layout() {
       <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-8 pb-32 sm:px-6"><Outlet /></main>
       <footer className="border-t border-line">
         <p className="mx-auto max-w-[1360px] px-4 py-6 font-mono text-xs text-muted sm:px-6">
-          Solana devnet · test USDC only · singles on pm-AMM, combos paid by the house wallet · news from public RSS feeds
+          Solana devnet · test USDC only · bets paid automatically by the house wallet · news from public RSS feeds
         </p>
       </footer>
       <SlipDrawer />

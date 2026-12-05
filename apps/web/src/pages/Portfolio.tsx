@@ -28,7 +28,7 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
 function PnlChart({ combos }: { combos: ComboT[] }) {
   const done = combos.filter(isSettled).sort((a, b) => +new Date(a.settled_at ?? a.created_at) - +new Date(b.settled_at ?? b.created_at));
   if (done.length < 2) {
-    return <p className="grid h-48 place-items-center text-sm text-muted">The chart starts after your second settled combo</p>;
+    return <p className="grid h-48 place-items-center text-sm text-muted">The chart starts after your second settled bet</p>;
   }
   let run = 0;
   const pts = [0, ...done.map((c) => (run += net(c)))];
@@ -41,13 +41,13 @@ function PnlChart({ combos }: { combos: ComboT[] }) {
   const tone = last >= 0 ? "var(--color-yes)" : "var(--color-no)";
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" preserveAspectRatio="none" role="img" aria-label={`Net result ${usd(last)} over ${done.length} settled combos`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" preserveAspectRatio="none" role="img" aria-label={`Net result ${usd(last)} over ${done.length} settled bets`}>
         <line x1={P} x2={W - P} y1={y(0)} y2={y(0)} stroke="var(--color-line-strong)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
         <path d={`${line} L${x(pts.length - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill={tone} opacity="0.08" />
         <path d={line} fill="none" stroke={tone} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
       <div className="tnum mt-2 flex justify-between font-mono text-xs text-muted">
-        <span>first combo</span><span>{done.length} settled</span>
+        <span>first bet</span><span>{done.length} settled</span>
       </div>
     </div>
   );
@@ -64,8 +64,8 @@ function ComboRow({ c }: { c: ComboT }) {
   return (
     <li className="px-5 py-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-medium">Combo #{c.id}</span>
-        <span className="tnum font-mono text-xs text-muted">{c.legs.length} picks · {fmtX(c.odds)} · {clock(c.created_at)}</span>
+        <span className="font-medium">{c.legs.length > 1 ? "Combo" : "Bet"} #{c.id}</span>
+        <span className="tnum font-mono text-xs text-muted">{c.legs.length} pick{c.legs.length === 1 ? "" : "s"} · {fmtX(c.odds)} · {clock(c.created_at)}</span>
         <span className={`tnum ml-auto font-mono text-sm ${color}`}>
           {text} {c.result === "pending" ? `· to win ${usd(c.potential_payout)}` : c.result === "lost" ? `· ${usd(-c.stake)}` : `· ${usd(c.payout ?? 0)}`}
         </span>
@@ -119,12 +119,12 @@ export function Portfolio() {
 
   return (
     <div className="rise">
-      <PageTitle title="Dashboard">Your test USDC, combos in play and results, all on Solana devnet</PageTitle>
+      <PageTitle title="Dashboard">Your test USDC, bets in play and results, all on Solana devnet</PageTitle>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Wallet" value={usd(balances.data?.get(USDC_MINT) ?? 0)} note="test USDC" />
-        <Stat label="In play" value={usd(open.reduce((s, c) => s + c.stake, 0) + positions)} note={`${open.length} combo${open.length === 1 ? "" : "s"}, ${rows.length} single${rows.length === 1 ? "" : "s"}`} />
-        <Stat label="Won" value={usd(won.reduce((s, c) => s + (c.payout ?? 0), 0))} note={`${won.length} of ${settled.length} settled combos`} />
-        <Stat label="Net result" value={`${pnl > 0 ? "+" : ""}${usd(pnl)}`} note="settled combos, after stakes" tone={pnl > 0 ? "yes" : pnl < 0 ? "no" : undefined} />
+        <Stat label="In play" value={usd(open.reduce((s, c) => s + c.stake, 0) + positions)} note={`${open.length} bet${open.length === 1 ? "" : "s"}, ${rows.length} single${rows.length === 1 ? "" : "s"}`} />
+        <Stat label="Won" value={usd(won.reduce((s, c) => s + (c.payout ?? 0), 0))} note={`${won.length} of ${settled.length} settled bets`} />
+        <Stat label="Net result" value={`${pnl > 0 ? "+" : ""}${usd(pnl)}`} note="settled bets, after stakes" tone={pnl > 0 ? "yes" : pnl < 0 ? "no" : undefined} />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -133,18 +133,18 @@ export function Portfolio() {
           <div className="mt-4"><PnlChart combos={list} /></div>
         </Card>
         <Card>
-          <h2 className="font-medium">How combos pay</h2>
+          <h2 className="font-medium">How bets pay</h2>
           <ol className="mt-4 space-y-3 text-sm text-ink-2">
             <li>Your stake goes to the house wallet with a memo naming the combo, and the engine checks it on-chain</li>
-            <li>Odds lock when you place: the multipliers of every pick, less a 5% house margin</li>
-            <li>When the last pick settles Yes for you, the house sends the payout to this wallet. Nothing to claim</li>
+            <li>Odds lock when you place. A combo multiplies every pick, less a 5% house margin</li>
+            <li>When your picks settle your way, the house sends the payout to this wallet. Nothing to claim</li>
           </ol>
         </Card>
       </div>
 
       <section className="mt-10">
-        <h2 className="mb-3 font-medium">Combos <span className="tnum font-mono text-sm text-muted">{list.length}</span></h2>
-        {list.length === 0 ? <Empty title="No combos yet">Pick two or more stories on the News page and place them as a combo</Empty> : (
+        <h2 className="mb-3 font-medium">Bets <span className="tnum font-mono text-sm text-muted">{list.length}</span></h2>
+        {list.length === 0 ? <Empty title="No bets yet">Tap the odds on any story on the News page to place a bet</Empty> : (
           <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">{list.map((c) => <ComboRow key={c.id} c={c} />)}</ul>
         )}
       </section>

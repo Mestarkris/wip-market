@@ -29,8 +29,8 @@ function useSharedSlip(stories: StoryT[]) {
     done.current = true;
     for (const leg of decodeSlip(raw)) {
       const m = markets.find((x) => x.id === leg.marketId);
-      if (m && m.onchain_pubkey && isOpen(m)) {
-        add({ marketId: m.id, marketPda: m.onchain_pubkey, storyId: m.story_id, side: leg.side, usdc: leg.usdc,
+      if (m && (m.onchain_pubkey || m.house) && isOpen(m)) {
+        add({ marketId: m.id, marketPda: m.onchain_pubkey ?? "", price: m.last_yes_price ?? m.initial_probability, storyId: m.story_id, side: leg.side, usdc: leg.usdc,
           question: m.option_label ? `${m.group_title}: ${m.option_label}` : m.question });
       }
     }
@@ -42,6 +42,7 @@ function useSharedSlip(stories: StoryT[]) {
 
 export function Feed() {
   const [cat, setCat] = useState<Cat>("all");
+  const [more, setMore] = useState(false);
   const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: 30_000 });
   const all = useMemo(() => stories.data ?? [], [stories.data]);
   useSharedSlip(all);
@@ -53,12 +54,14 @@ export function Feed() {
   const inCat = (s: StoryT) => cat === "all" || s.category === cat;
   const marketsOf = (s: StoryT) => s.markets.filter(shown);
   const openCount = (s: StoryT) => s.markets.filter(isOpen).length;
-  const rank = (a: StoryT, b: StoryT) => openCount(b) - openCount(a) || b.outlets.length - a.outlets.length
+  // stories with a photo first, then the most widely covered, then the newest
+  const rank = (a: StoryT, b: StoryT) => +!!b.image_url - +!!a.image_url || b.outlets.length - a.outlets.length
     || +new Date(b.updated_at) - +new Date(a.updated_at);
 
   const bettable = all.filter((s) => inCat(s) && s.markets.some((m) => isOpen(m) || upcoming(m))).sort(rank);
   const lead = bettable.find((s) => s.image_url && openCount(s) > 0) ?? bettable[0];
-  const rest = bettable.filter((s) => s !== lead);
+  const restAll = bettable.filter((s) => s !== lead);
+  const rest = more ? restAll : restAll.slice(0, 12);
   const settled = all.filter((s) => inCat(s) && !bettable.includes(s) && s.markets.some((m) => m.resolution))
     .sort((a, b) => +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 4);
   const news = all.filter((s) => inCat(s) && !s.is_demo && marketsOf(s).length === 0)
@@ -78,7 +81,7 @@ export function Feed() {
           <ul className="space-y-0.5">
             {CATS.map((c) => (
               <li key={c}>
-                <button onClick={() => setCat(c)} aria-current={cat === c ? "true" : undefined}
+                <button onClick={() => { setCat(c); setMore(false); }} aria-current={cat === c ? "true" : undefined}
                   className={`flex h-9 w-full items-center rounded-lg px-3 text-sm capitalize transition-colors duration-150 ${cat === c ? "bg-panel-2 text-ink" : "text-ink-2 hover:text-ink"}`}>
                   {c}<span className="tnum ml-auto font-mono text-xs text-muted">{catCount(c) || ""}</span>
                 </button>
@@ -116,6 +119,11 @@ export function Feed() {
               <section className="space-y-4" aria-label="Open questions">
                 <LeadStory s={lead} markets={marketsOf(lead)} acct={acct} />
                 {rest.length > 0 && <div className="grid gap-4 sm:grid-cols-2">{rest.map((s) => <StoryCard key={s.id} s={s} markets={marketsOf(s)} acct={acct} />)}</div>}
+                {restAll.length > rest.length && (
+                  <button onClick={() => setMore(true)} className="h-10 w-full rounded-xl text-sm text-ink-2 ring-1 ring-line transition-colors duration-150 hover:bg-panel-2 hover:text-ink">
+                    Show {restAll.length - rest.length} more stories
+                  </button>
+                )}
               </section>
             ) : <Empty title="No open questions in this category">New questions open as stories are approved. The latest reports are below.</Empty>}
 

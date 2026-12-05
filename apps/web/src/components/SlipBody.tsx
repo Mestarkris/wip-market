@@ -15,9 +15,10 @@ const MAX_PAYOUT = 250;
 
 const STEPS = [
   "Tap the odds on any story to add a pick",
-  "Two or more picks make a combo: the multipliers multiply",
-  "Win every pick and the payout lands in your wallet, no claim needed",
+  "Add picks from other stories and the multipliers multiply",
+  "Win and the payout lands in your wallet, no claim needed",
 ];
+const MIN_ODDS = 1.1;
 
 function Presets({ value, onPick }: { value: number; onPick: (v: number) => void }) {
   return (
@@ -55,15 +56,20 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
   const rows = legs.map((l) => {
     const a = onchain.data?.get(l.marketPda);
     const st = a ? marketState(a) : null;
-    const price = st ? (l.side === "yes" ? st.yesPrice : 1 - st.yesPrice) : null;
+    const yes = st ? st.yesPrice : l.price;
+    const price = yes == null ? null : l.side === "yes" ? yes : 1 - yes;
     return { l, price, quote: a && st && !st.resolved ? quoteBuy(a, l.side, l.usdc || 0) : null };
   });
-  const combo = mode === "combo";
-  const canCombo = legs.length >= 2;
+  // pm-AMM trades are only possible when every pick has an on-chain market; house questions always go as a bet
+  const chainOnly = legs.length > 0 && legs.every((l) => l.marketPda);
+  const combo = mode === "combo" || !chainOnly;
+  const canCombo = legs.length >= 1;
+  const many = legs.length > 1;
   const prices = rows.map((r) => r.price ?? 0.5);
   const odds = comboOdds(prices);
   const comboPayout = comboStake * odds;
   const overCap = comboPayout > MAX_PAYOUT;
+  const tooSafe = odds < MIN_ODDS;
   const singlesStake = legs.reduce((s, l) => s + (l.usdc || 0), 0);
   const singlesPayout = rows.reduce((s, r) => s + (r.quote?.payoutIfWin ?? 0), 0);
   const allWin = prices.reduce((p, x) => p * x, 1);
@@ -77,7 +83,7 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
     try {
       if (combo) {
         const c = await placeCombo(wallet, comboStake, legs.map((l) => ({ market_id: l.marketId, side: l.side })), setBusy);
-        setMsg({ ok: true, text: `Combo #${c.id} is on: ${usd(c.potential_payout)} if all ${c.legs.length} picks win`, sig: c.deposit_sig ?? undefined });
+        setMsg({ ok: true, text: `Bet #${c.id} is on: ${usd(c.potential_payout)} if ${c.legs.length > 1 ? `all ${c.legs.length} picks win` : "it wins"}`, sig: c.deposit_sig ?? undefined });
       } else {
         setBusy("Confirm in your wallet");
         const sigs = await placeLegs(wallet, legs.map((l) => ({ marketPda: l.marketPda, side: l.side, usdc: l.usdc })), slippageFor(acceptChanges));
@@ -95,9 +101,9 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
   }
 
   const label = busy || (!wallet ? "Connect wallet to place"
-    : combo ? `Place combo · ${usd(comboStake)} to win ${usd(comboPayout)}`
+    : combo ? `Place bet · ${usd(comboStake)} to win ${usd(comboPayout)}`
       : `Place ${legs.length} pick${legs.length === 1 ? "" : "s"} · ${usd(singlesStake)}`);
-  const blocked = !!busy || (!!wallet && ((combo && (!canCombo || overCap || comboStake < 1)) || short));
+  const blocked = !!busy || (!!wallet && ((combo && (!canCombo || overCap || tooSafe || comboStake < 1)) || short));
 
   return (
     <div>
@@ -112,12 +118,12 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
         )}
       </div>
 
-      {legs.length > 0 && (
+      {chainOnly && (
         <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-sunk p-1" role="tablist" aria-label="Slip type">
           {(["combo", "singles"] as SlipMode[]).map((m) => (
             <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
               className={`h-8 rounded-md text-sm transition-colors duration-150 ${mode === m ? "bg-panel-2 text-ink ring-1 ring-line-strong" : "text-ink-2 hover:text-ink"}`}>
-              {m === "combo" ? "Combo" : "Singles"}
+              {m === "combo" ? "House bet" : "Trade on pm-AMM"}
             </button>
           ))}
         </div>
@@ -164,7 +170,7 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
               {canCombo ? (
                 <>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-ink-2">Combined odds</span>
+                    <span className="text-sm text-ink-2">{many ? `Combined odds · ${legs.length} picks` : "Odds"}</span>
                     <span className="tnum font-mono text-lg text-accent">{fmtX(odds)}</span>
                   </div>
                   <div className="mt-3 flex items-center gap-2">
@@ -172,13 +178,14 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
                     <StakeInput value={comboStake} onChange={setComboStake} label="Combo stake in test USDC" />
                   </div>
                   <dl className="tnum mt-4 space-y-2 text-sm">
-                    <div className="flex justify-between"><dt className="text-ink-2">Pays if every pick wins</dt><dd className={`font-mono ${overCap ? "text-no" : "text-yes"}`}>{usd(comboPayout)}</dd></div>
-                    <div className="flex justify-between"><dt className="text-ink-2">Chance all win</dt><dd className="font-mono text-ink-2">{pct(allWin)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-ink-2">{many ? "Pays if every pick wins" : "Pays if it wins"}</dt><dd className={`font-mono ${overCap ? "text-no" : "text-yes"}`}>{usd(comboPayout)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-ink-2">{many ? "Chance all win" : "Chance it wins"}</dt><dd className="font-mono text-ink-2">{pct(allWin)}</dd></div>
                   </dl>
+                  {tooSafe && <p className="mt-2 text-xs text-no">These odds pay less than {fmtX(MIN_ODDS)}. Add a pick from another story or take the other side</p>}
                   {overCap && <p className="mt-2 text-xs text-no">Max payout is {usd(MAX_PAYOUT)}. Lower the stake to {usd(Math.floor((MAX_PAYOUT / odds) * 100) / 100)}</p>}
-                  <p className="mt-3 text-xs text-muted">Odds lock when you place. The house pays winners automatically in test USDC</p>
+                  <p className="mt-3 text-xs text-muted">Odds lock when you place{many ? ". Add more picks to grow the multiplier" : ""}. The house pays winners automatically in test USDC</p>
                 </>
-              ) : <p className="text-sm text-ink-2">Add one more pick from another story to make a combo, or place this as a single</p>}
+              ) : null}
             </div>
           ) : (
             <>
