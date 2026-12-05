@@ -14,8 +14,9 @@ Built for the Solana Foundation *Perps and Prediction Markets* hackathon (Predic
 designs, AMMs, resolution and oracles, tools for creating markets). Devnet only, test USDC.
 
 ## What works today
-- **Odds on every story:** each fresh story gets house questions (yes/no and a three-way "how many outlets"),
-  settled automatically from the feeds. Bet one pick or combine several; winnings are paid to your wallet.
+- **Odds on every story, built from the story:** the team's next game at the bookmaker's line, a company's next
+  close, a coin's price, or who gets more Wikipedia readers tomorrow, each settled automatically from ESPN, Yahoo,
+  CoinGecko or Wikimedia. Bet one pick or combine several; winnings are paid to your wallet.
 - **News → storylines:** RSS from 18 outlets across politics, crypto, economy, tech, entertainment and sports,
   with each story's photo from its feed (or the article's og:image). Articles
   are grouped into stories, harmful topics (death, violence, disasters, minors…) are blocked in code.

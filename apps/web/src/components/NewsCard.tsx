@@ -22,6 +22,11 @@ export function StoryImage({ src, category, label, className = "" }: { src?: str
 
 type Acct = (m: MarketT) => unknown;
 
+/** Where a house question's answer comes from, shown next to its deadline. */
+const SETTLES: [RegExp, string][] = [[/^(game|goals):/, "ESPN score"], [/^stock:/, "Yahoo close"], [/^coin:/, "CoinGecko"],
+  [/^wiki(race)?:/, "Wikipedia readers"], [/CoinGecko/, "CoinGecko"]];
+const settlesFrom = (m: MarketT) => SETTLES.find(([re]) => re.test(m.resolution_source))?.[1];
+
 /** Under the headline, a house question can say "this story" instead of repeating the headline. */
 const short = (q: string) => q.replace(/“[^”]*”/, "this story");
 
@@ -75,7 +80,9 @@ export function StoryMarkets({ markets, acct, max = 3 }: { markets: MarketT[]; a
     <div className="space-y-4">
       {shown.map((b) => {
         const first = b.ms[0];
-        const meta = isOpen(first) ? `closes in ${timeLeft(first.close_time)}` : first.resolution ? "settled" : first.status === "live" ? "closed" : "opens soon";
+        const src = settlesFrom(first);
+        const meta = (isOpen(first) ? `closes in ${timeLeft(first.close_time)}` : first.resolution ? "settled" : first.status === "live" ? "awaiting result" : "opens soon")
+          + (src ? ` · ${src}` : "");
         return (
           <div key={b.key}>
             <div className="mb-2 flex items-baseline gap-3">

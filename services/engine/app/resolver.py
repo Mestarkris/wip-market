@@ -11,7 +11,7 @@ from . import prices
 from .config import DISPUTE_WINDOW_SECS, llm_provider
 from .db import Market, Resolution, StoryEvent, utcnow
 from .schemas import ResolutionOut
-from .house import propose_coverage
+from .house import propose_house
 
 log = logging.getLogger("wip.resolver")
 MIN_CONFIDENCE = 0.8
@@ -144,7 +144,7 @@ def run_resolution_cycle(db: Session) -> dict:
         if m.resolution:
             continue   # settled by a sibling option earlier in this loop
         try:
-            if m.origin == "house" and propose_coverage(db, m):
+            if m.origin == "house" and propose_house(db, m):
                 stats["proposed"] += 1
             elif m.template == "PRICE_THRESHOLD" and price_propose(db, m):
                 stats["proposed"] += 1

@@ -68,15 +68,27 @@ Multi-option questions ("Who wins?") are one binary market per option sharing a 
 is proposed Yes, the others are proposed No.
 Smoke test on devnet: `npm run combo-smoke -- <market ids> [--late]` from `packages/keeper`.
 
-## D11. Every fresh story gets house questions
+## D11. Every fresh story gets its own house questions
 Each on-chain pm-AMM market costs about 0.028 SOL plus a USDC seed, so only a handful could be open and most
-stories showed no odds at all. House questions cost nothing to open: the house quotes fixed odds and takes the
-stake through the same memo-checked transfer as combos (a single pick is a one-leg bet).
-- What: per story touched in the last 36 hours, "Will N+ outlets be covering this by <24h>?" (yes/no) and
-  "How many outlets will cover this by <3 days>?" (three bands, exactly one wins). At most 60 stories at once.
-- Why these questions: they settle from data the engine already collects (distinct outlets with an article
-  published before the deadline), so no model, admin or oracle is needed and nothing is left unresolved.
-- Odds: a starting line from how fresh the story is, then each paid bet shortens the backed side
-  (`min(0.03, stake/2000)`), clamped to 5–95%.
-- Code: `services/engine/app/house.py`; tests in `tests/test_house.py`. When a free model key is set, the
-  model's event questions still go through the admin queue and onto pm-AMM as before.
+stories showed no odds. House questions cost nothing to open: the house quotes fixed odds and takes the stake
+through the same memo-checked transfer as combos (a single pick is a one-leg bet).
+
+No shared template: every question is built from the story's own people, teams, companies and coins, and is
+settled automatically from free public data, so no model, admin or oracle is needed.
+| Story has | Question | Opening odds | Settled from |
+|---|---|---|---|
+| A team with a game in the next 7 days | Who wins (home / draw / away) | DraftKings line on ESPN | ESPN final score |
+| Same game | Total goals/points over or under the line | DraftKings total | ESPN final score |
+| A listed company | Next close: below / around / above last close (bands = its typical daily move) | 27/46/27 | Yahoo daily close |
+| A coin (crypto) | Price in 24h: below / around / above spot (±2%) | 30/40/30 | CoinGecko spot |
+| Two or three people/things on Wikipedia | Who gets the most readers tomorrow | share of recent readers | Wikimedia pageviews |
+| One subject | Readers tomorrow in three bands around yesterday | last 7 days' spread | Wikimedia pageviews |
+| One subject, nothing else | Head-to-head with another story's subject in the same section | reader share | Wikimedia pageviews |
+
+- At most two questions per story, 60 stories at once, 12 new stories per news cycle (the free APIs are slow).
+- Each paid bet shortens the backed side (`min(0.03, stake/2000)`), clamped to 5–95%.
+- Postponed games, exact pushes on a total and data that never arrives (4 days) are void: stakes come back.
+- Wikipedia subjects must have a specific description (person, team, place, work), so "Film" or "Encryption"
+  are skipped, and in sports stories the page must be about sport.
+- Code: `services/engine/app/house.py` (builders and settlement), `signals.py` (data sources);
+  tests in `tests/test_house.py` run against fake data.

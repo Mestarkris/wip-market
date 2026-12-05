@@ -8,6 +8,8 @@ import { Dateline, DemoTag, ProbBar } from "./ui";
 
 export const TYPE_LABEL: Record<string, string> = {
   CONFIRMATION: "Confirmation", BINARY_DEADLINE: "Will it happen", PRICE_THRESHOLD: "Price", MULTI_OPTION: "Pick one",
+  MATCH: "Match result", TOTAL: "Over/under", STOCK: "Stock close", COIN: "Price", RACE: "Attention race",
+  ATTENTION: "Attention", DUEL: "Head to head", COVERAGE: "Coverage",
 };
 
 export function typeLabel(m: MarketT) {
