@@ -90,7 +90,7 @@ function Rail() {
   const cat = pathname === "/" ? params.get("c") ?? "all" : "";
   const { counts, total } = useOpenCounts();
   return (
-    <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-sunk lg:flex" aria-label="Sections">
+    <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-panel lg:flex" aria-label="Sections">
       <Link to="/" className="flex h-16 shrink-0 items-center gap-2 px-6">
         <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-7 w-7" />
         <span className="font-display text-[22px] font-bold uppercase leading-none tracking-[0.02em]">WIP Market</span>
@@ -130,7 +130,7 @@ function BottomNav() {
   const cat = pathname === "/" ? params.get("c") ?? "all" : "";
   const item = (active: boolean) => `press flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? "text-ink" : "text-muted"}`;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-line bg-sunk/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
+    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
       <Link to="/" className={item(cat === "all")}><LayoutGrid size={20} strokeWidth={1.75} aria-hidden />Stories</Link>
       <Link to="/?c=sports" className={item(cat === "sports")}><Trophy size={20} strokeWidth={1.75} aria-hidden />Sports</Link>
       <button onClick={() => setOpen(true)} className={item(false)} aria-label={`Bet slip, ${legs.length} picks`}>
@@ -153,7 +153,7 @@ export function Layout() {
       <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
         <Rail />
         <div className="flex min-h-screen min-w-0 flex-col">
-          <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
+          <header className="sticky top-0 z-20 border-b border-line bg-panel/90 backdrop-blur">
             <div className="mx-auto flex h-16 max-w-[1480px] items-center gap-3 px-4 sm:px-6">
               <NavLink to="/" className="flex items-center gap-2 lg:hidden">
                 <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-7 w-7" />

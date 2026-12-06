@@ -3,7 +3,7 @@ import { fmtX } from "./combo";
 import { usd } from "./format";
 
 const W = 1200, H = 630;
-const C = { bg: "#0f1b25", panel: "#15242f", panel2: "#1e3140", ink: "#eef4f8", ink2: "#a6b9c7", muted: "#7f95a5", accent: "#2fe07a", gold: "#f5c451" };
+const C = { bg: "#eef2f6", panel: "#ffffff", panel2: "#edf1f5", ink: "#0f1b25", ink2: "#45566a", muted: "#5b6c7e", accent: "#087a41", gold: "#8f6200" };
 const SITE = "wip-market.vercel.app";
 
 function fit(ctx: CanvasRenderingContext2D, text: string, max: number) {

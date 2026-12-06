@@ -1,21 +1,21 @@
 # Design system: WIP MARKET
 
-A sportsbook for the news, at night. The screen is quiet blue-slate so the odds read instantly; color is spent on picks (green) and money won (gold).
+A sportsbook for the news, in daylight. White cards sit on a mist blue-grey page with navy ink so the odds read instantly; color is spent on picks (green) and money won (gold).
 
 ## Color (tokens in `src/index.css` `@theme`)
 
 | Token | Hex | Role |
 | --- | --- | --- |
-| `bg` | #0f1b25 | Page ground |
-| `sunk` | #0b151d | Rail, inputs, wells, below-surface |
-| `panel` | #15242f | Groups, cards, slip |
-| `panel-2` | #1e3140 | Odds tiles, slip picks, segmented controls |
-| `panel-3` | #284052 | Hover and active steps |
+| `bg` | #eef2f6 | Page ground (mist) |
+| `sunk` | #eef2f6 | Inputs and wells inside white cards |
+| `panel` | #ffffff | Groups, cards, slip, rail, header |
+| `panel-2` | #edf1f5 | Odds tiles, slip picks, segmented controls |
+| `panel-3` | #e0e7ee | Hover and active steps |
 | `line` / `line-strong` | ink at 8% / 16% | Hairlines between rows |
-| `ink` / `ink-2` / `muted` | #eef4f8 / #a6b9c7 / #7f95a5 | Text roles: primary, secondary, meta |
-| `accent` | #2fe07a | Odds selection, place bet, open status, focus ring |
-| `gold` | #f5c451 | Money won or extra money: win card, wins ticker, won stat, share card, boosted odds and streaks. Also "Unconfirmed" stage |
-| `no` | #ff6166 | No side, errors, losses |
+| `ink` / `ink-2` / `muted` | #0f1b25 / #45566a / #5b6c7e | Text roles: primary, secondary, meta |
+| `accent` | #087a41 | Odds selection, place bet, open status, focus ring |
+| `gold` | #8f6200 | Money won or extra money: win card, wins ticker, won stat, share card, boosted odds and streaks. Also "Unconfirmed" stage |
+| `no` | #c8283a | No side, errors, losses |
 
 Depth comes from surface steps, not borders. One floating shadow, `--shadow-float`, for the sheet, win card and toasts.
 

@@ -232,8 +232,8 @@ export function Pulse({ stories }: { stories: StoryT[] }) {
     </li>
   ));
   return (
-    <div className="pulse relative -mx-4 flex h-10 items-center overflow-hidden border-y border-line bg-sunk sm:mx-0 sm:rounded-xl sm:border-0" aria-label="Open questions">
-      <span className="z-10 flex h-full shrink-0 items-center gap-2 bg-sunk pl-4 pr-3 text-xs font-bold">
+    <div className="pulse relative -mx-4 flex h-10 items-center overflow-hidden border-y border-line bg-panel sm:mx-0 sm:rounded-xl sm:border-0" aria-label="Open questions">
+      <span className="z-10 flex h-full shrink-0 items-center gap-2 bg-panel pl-4 pr-3 text-xs font-bold">
         <span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />Live
       </span>
       <div className="min-w-0 flex-1 overflow-hidden">

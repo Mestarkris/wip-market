@@ -44,7 +44,7 @@ export function SlipDrawer() {
       <AnimatePresence>
         {open && (
           <div key="sheet" className={hideWide}>
-            <motion.div className="fixed inset-0 z-40 bg-[#050b10]/60" onClick={() => setOpen(false)} aria-hidden
+            <motion.div className="fixed inset-0 z-40 bg-[#0f1b25]/45" onClick={() => setOpen(false)} aria-hidden
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.2 } }} />
             <motion.aside aria-label="Bet slip" role="dialog" aria-modal="true"
               initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%", transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } }} transition={sheet}

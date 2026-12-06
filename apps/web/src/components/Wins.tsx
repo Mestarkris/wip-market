@@ -109,7 +109,7 @@ export function WinWatcher() {
         </div>
         <p className="tnum relative mt-3 text-sm text-ink-2">{win.legs.length > 1 ? `${win.legs.length} picks` : "1 pick"} at {fmtX(win.odds)} on a {usd(win.stake)} stake. Already in your wallet</p>
         <div className="relative mt-4 flex items-center gap-4">
-          <button onClick={() => shareWin(win)} className="press inline-flex h-10 items-center gap-2 rounded-lg bg-gold px-4 text-sm font-bold text-[#2a1f00] hover:brightness-110">
+          <button onClick={() => shareWin(win)} className="press inline-flex h-10 items-center gap-2 rounded-lg bg-gold px-4 text-sm font-bold text-gold-ink hover:brightness-110">
             <Share2 size={16} strokeWidth={2} aria-hidden />Share the win
           </button>
           {win.payout_sig && (
