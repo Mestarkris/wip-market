@@ -216,13 +216,13 @@ function Byline({ s }: { s: StoryT }) {
   );
 }
 
-/** The top story as a banner: headline in display type over a white field, photo bleeding off the right edge. */
+/** The top story as a banner: headline in display type over a near-black field, photo bleeding off the right edge. */
 export function LeadStory({ s, markets, acct }: { s: StoryT; markets: MarketT[]; acct: Acct }) {
   return (
-    <article className="relative isolate overflow-hidden rounded-2xl bg-panel">
+    <article className="deep relative isolate overflow-hidden rounded-2xl bg-panel">
       <Link to={`/story/${s.id}`} className="absolute inset-y-0 right-0 -z-10 block w-full md:w-[62%]" tabIndex={-1} aria-hidden>
         <StoryImage src={s.image_url} category={s.category} className="h-full w-full" />
-        <span className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-panel)_0%,rgb(255_255_255/0.94)_30%,rgb(255_255_255/0.45)_68%,rgb(255_255_255/0)_100%)] max-md:bg-[linear-gradient(0deg,var(--color-panel)_38%,rgb(255_255_255/0.7)_62%,rgb(255_255_255/0)_100%)]" />
+        <span className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-panel)_0%,rgb(10_16_21/0.92)_30%,rgb(10_16_21/0.45)_68%,rgb(10_16_21/0.1)_100%)] max-md:bg-[linear-gradient(0deg,var(--color-panel)_38%,rgb(10_16_21/0.7)_62%,rgb(10_16_21/0.15)_100%)]" />
       </Link>
       <div className="flex min-h-[340px] flex-col justify-end p-5 pt-40 sm:p-8 md:max-w-[58%] md:pt-8">
         <Byline s={s} />
