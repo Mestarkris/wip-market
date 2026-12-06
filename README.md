@@ -52,8 +52,6 @@ designs, AMMs, resolution and oracles, tools for creating markets). Devnet only,
 - **Win share card:** a won or cashed-out bet makes a 1200x630 image (amount, odds, picks) to share or post on X.
 - **Embed:** "Embed these odds" on a story copies two lines (`<div data-wip-story="ID">` plus `embed.js`) that
   put the story's live odds inside any article; a tap opens WIP MARKET with that pick on the slip.
-- **Telegram channel bot (optional, free):** set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_CHAT_ID`
-  and the engine posts each new house question, and the question of the day, with a link to bet.
 - **News pulse:** a strip of open questions and their leading odds runs along the top of the feed.
 - **Dashboard:** wallet balance, money in play, winnings, net result, a P&L chart and every combo with its
   on-chain stake and payout transactions.

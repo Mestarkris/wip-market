@@ -201,13 +201,6 @@ class FreePick(Base):
     __table_args__ = (UniqueConstraint("wallet", "day"),)
 
 
-class BotPost(Base):
-    """Questions already posted to the Telegram channel."""
-    __tablename__ = "bot_posts"
-    key: Mapped[str] = mapped_column(String(400), primary_key=True)
-    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 

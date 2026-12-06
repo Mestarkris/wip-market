@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import bot, extras
+from . import extras
 from . import combos as C
 from . import resolver
 from .config import (ADMIN_TOKEN, COMBO_EDGE, COMBO_MAX_ODDS, COMBO_MAX_PAYOUT, COMBO_QUOTE_SECS, CORS_ORIGINS,
@@ -53,7 +53,7 @@ def _worker(stop: threading.Event):
                 if time.time() - last_news >= INGEST_INTERVAL_SECS:
                     run_news_cycle(db)
                     last_news = time.time()
-                for step in (lambda: extras.ensure_flash(db), lambda: extras.feature(db), lambda: bot.run(db)):
+                for step in (lambda: extras.ensure_flash(db), lambda: extras.feature(db)):
                     try:
                         step()
                     except Exception:
@@ -550,7 +550,7 @@ def flash(db: Session = Depends(get_db)):
             "recent": [market_out(m) for m in extras.flash_recent(db)]}
 
 
-# ---------- embeds and bots ----------
+# ---------- embeds ----------
 @app.get("/embed/story/{story_id}")
 def embed_story(story_id: int, db: Session = Depends(get_db)):
     s = db.get(Story, story_id)
