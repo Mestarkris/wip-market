@@ -63,6 +63,11 @@ input[type="number"] { -moz-appearance: textfield; }
   color: var(--color-ink); color-scheme: dark;
 }
 
+/* lead carousel: the active tab's bar fills over the slide's time, then the next story comes in; hover holds it */
+@keyframes lead-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.lead-progress { transform-origin: left; animation: lead-progress 7s linear both; }
+.lead-held .lead-progress { animation-play-state: paused; }
+
 /* pressable: every button-like element confirms the press */
 .press { transition: transform 160ms var(--ease-out), background-color 150ms ease, box-shadow 150ms ease, color 150ms ease; }
 .press:active:not(:disabled) { transform: scale(0.97); }

@@ -9,6 +9,8 @@ import { isOpen, Outcome, yesPrice } from "./MarketCard";
 import { CategoryArt } from "./Art";
 import { useBoost, useStats } from "../lib/extras";
 import { useOddsFormat } from "../lib/odds";
+import { CATEGORIES } from "../lib/categories";
+import { AnimatePresence, motion } from "motion/react";
 
 /** A story photo from the outlet's feed, or the category's illustration when there is none or it fails to load. */
 export function StoryImage({ src, category, className = "" }: { src?: string; category: string; label?: string; className?: string }) {
@@ -218,17 +220,56 @@ function Byline({ s }: { s: StoryT }) {
 
 /** The top story as a banner: headline in display type over a near-black field, photo bleeding off the right edge. */
 export function LeadStory({ s, markets, acct }: { s: StoryT; markets: MarketT[]; acct: Acct }) {
+  return <LeadCarousel items={[{ s, markets }]} acct={acct} />;
+}
+
+const LEAD_MS = 7000;
+const ease = [0.23, 1, 0.32, 1] as const;
+
+/** One lead story per section, rotating: the photo zooms out slowly, the next story crossfades in when the bar fills.
+ *  Hovering or focusing the banner holds it; the section tabs jump straight to a story. */
+export function LeadCarousel({ items, acct }: { items: { s: StoryT; markets: MarketT[] }[]; acct: Acct }) {
+  const [i, setI] = useState(0);
+  const [held, setHeld] = useState(false);
+  const idx = i % Math.max(1, items.length);
+  const cur = items[idx];
+  if (!cur) return null;
+  const { s, markets } = cur;
+  const label = (c: string) => CATEGORIES.find(([id]) => id === c)?.[1] ?? c;
   return (
-    <article className="deep relative isolate overflow-hidden rounded-2xl bg-panel">
-      <Link to={`/story/${s.id}`} className="absolute inset-y-0 right-0 -z-10 block w-full md:w-[62%]" tabIndex={-1} aria-hidden>
-        <StoryImage src={s.image_url} category={s.category} className="h-full w-full" />
-        <span className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-panel)_0%,rgb(10_16_21/0.92)_30%,rgb(10_16_21/0.45)_68%,rgb(10_16_21/0.1)_100%)] max-md:bg-[linear-gradient(0deg,var(--color-panel)_38%,rgb(10_16_21/0.7)_62%,rgb(10_16_21/0.15)_100%)]" />
-      </Link>
-      <div className="flex min-h-[340px] flex-col justify-end p-5 pt-40 sm:p-8 md:max-w-[58%] md:pt-8">
-        <Byline s={s} />
-        <Link to={`/story/${s.id}`} className="mt-3 font-display text-[32px] font-bold uppercase leading-[0.98] tracking-[0.005em] text-balance transition-colors duration-150 hover:text-accent sm:text-[42px]">{s.title}</Link>
-        <div className="mt-6"><StoryMarkets markets={markets} acct={acct} max={1} /></div>
-      </div>
+    <article aria-roledescription="carousel" aria-label="Top stories" className={`deep relative isolate grid overflow-hidden rounded-2xl bg-panel ${held ? "lead-held" : ""}`}
+      onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      <AnimatePresence initial={false}>
+        <motion.div key={s.id} className="relative isolate [grid-area:1/1]" aria-roledescription="slide" aria-label={`${idx + 1} of ${items.length}`}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.6, ease }}>
+          <Link to={`/story/${s.id}`} className="absolute inset-y-0 right-0 -z-10 block w-full overflow-hidden md:w-[62%]" tabIndex={-1} aria-hidden>
+            <motion.div className="h-full w-full" initial={{ scale: 1.08 }} animate={{ scale: 1 }} transition={{ duration: LEAD_MS / 1000 + 1, ease: "easeOut" }}>
+              <StoryImage src={s.image_url} category={s.category} className="h-full w-full" />
+            </motion.div>
+            <span className="absolute inset-0 bg-[linear-gradient(90deg,var(--color-panel)_0%,rgb(10_16_21/0.92)_30%,rgb(10_16_21/0.45)_68%,rgb(10_16_21/0.1)_100%)] max-md:bg-[linear-gradient(0deg,var(--color-panel)_38%,rgb(10_16_21/0.7)_62%,rgb(10_16_21/0.15)_100%)]" />
+          </Link>
+          <motion.div className={`flex min-h-[340px] flex-col justify-end p-5 pt-40 sm:p-8 md:max-w-[58%] md:pt-8 ${items.length > 1 ? "pb-16 sm:pb-16" : ""}`}
+            initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease, delay: 0.12 }}>
+            <Byline s={s} />
+            <Link to={`/story/${s.id}`} className="mt-3 font-display text-[32px] font-bold uppercase leading-[0.98] tracking-[0.005em] text-balance transition-colors duration-150 hover:text-accent sm:text-[42px]">{s.title}</Link>
+            <div className="mt-6"><StoryMarkets markets={markets} acct={acct} max={1} /></div>
+          </motion.div>
+        </motion.div>
+      </AnimatePresence>
+      {items.length > 1 && (
+        <div className="no-scrollbar absolute inset-x-0 bottom-0 z-10 flex gap-4 overflow-x-auto px-5 pb-4 sm:px-8" role="tablist" aria-label="Top story by section">
+          {items.map((it, n) => (
+            <button key={it.s.id} role="tab" aria-selected={n === idx} onClick={() => setI(n)}
+              className={`press shrink-0 pt-2 text-left text-xs font-semibold transition-colors duration-150 ${n === idx ? "text-ink" : "text-muted hover:text-ink-2"}`}>
+              {label(it.s.category)}
+              <span className="mt-1.5 block h-0.5 w-16 overflow-hidden rounded-full bg-line-strong" aria-hidden>
+                {n === idx && <span key={`${it.s.id}-${i}`} className="lead-progress block h-full rounded-full bg-accent" style={{ animationDuration: `${LEAD_MS}ms` }}
+                  onAnimationEnd={() => setI((v) => (v % items.length) + 1)} />}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </article>
   );
 }

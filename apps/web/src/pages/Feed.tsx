@@ -6,7 +6,7 @@ import { api, type MarketT, type StoryT } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
 import { decodeSlip, useSlip } from "../lib/slip";
 import { isOpen } from "../components/MarketCard";
-import { EventRow, LeadStory, NewsRow, QuestionCard } from "../components/NewsCard";
+import { EventRow, LeadCarousel, NewsRow, QuestionCard } from "../components/NewsCard";
 import { CATEGORIES } from "../lib/categories";
 import { SlipBody } from "../components/SlipBody";
 import { WinsTicker } from "../components/Wins";
@@ -160,8 +160,13 @@ export function Feed() {
   const bettable = all.filter((s) => inCat(s) && s.markets.some((m) => isOpen(m) || upcoming(m))).sort(rank);
   const searching = needle.length > 0;
   // the banner is an editorial pick; searching or re-sorting shows a plain list instead
-  const lead = searching || sort !== "trending" ? undefined : bettable.find((s) => s.image_url && openCount(s) > 0) ?? bettable[0];
-  const restAll = bettable.filter((s) => s !== lead);
+  // one lead per section (the best story with a photo), rotating in the banner; a section page leads with its top three
+  const leadPick = (ss: StoryT[]) => ss.find((s) => s.image_url && openCount(s) > 0);
+  const leads: StoryT[] = searching || sort !== "trending" ? [] : cat === "all"
+    ? CATEGORIES.map(([c]) => leadPick(bettable.filter((s) => s.category === c))).filter((s): s is StoryT => !!s)
+    : bettable.filter((s) => s.image_url && openCount(s) > 0).slice(0, 3);
+  const lead = leads[0];
+  const restAll = bettable.filter((s) => !leads.includes(s));
   const layout = useFeedLayout((st) => st.layout);
   // six cards fill two rows of a 2- or 3-column grid; rows stay at four
   const perGroup = searching ? 999 : cat === "all" ? (more ? 99 : layout === "grid" ? 6 : 4) : (more ? 999 : 18);
@@ -186,7 +191,7 @@ export function Feed() {
           <div className="space-y-6">
             <Pulse stories={all.filter(inCat)} />
             <Toolbar q={q} setQ={setQ} sort={sort} setSort={setSort} />
-            {lead && <div className="rise"><LeadStory s={lead} markets={marketsOf(lead)} acct={acct} /></div>}
+            {lead && <div className="rise"><LeadCarousel items={leads.map((s) => ({ s, markets: marketsOf(s) }))} acct={acct} /></div>}
             {!lead && bettable.length === 0 && (searching
               ? <Empty title={`Nothing matches “${q.trim()}”`}>Try a team, a company, a coin or a person in the news</Empty>
               : <Empty title="No open questions in this category">Questions open within minutes of a story arriving. The latest reports are below</Empty>)}
