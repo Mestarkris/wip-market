@@ -13,8 +13,17 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .config import (COMBO_EDGE, COMBO_HOUSE_LIMIT, COMBO_MAX_ODDS, COMBO_MAX_PAYOUT, COMBO_QUOTE_SECS, KEEPER_PUBKEY,
-                     SOLANA_RPC_URL, USDC_DECIMALS, USDC_MINT)
+from .config import (
+    COMBO_EDGE,
+    COMBO_HOUSE_LIMIT,
+    COMBO_MAX_ODDS,
+    COMBO_MAX_PAYOUT,
+    COMBO_QUOTE_SECS,
+    KEEPER_PUBKEY,
+    SOLANA_RPC_URL,
+    USDC_DECIMALS,
+    USDC_MINT,
+)
 from .db import Combo, ComboLeg, Market, utcnow
 from .extras import boost_for
 
@@ -157,6 +166,10 @@ def confirm_payment(db: Session, combo: Combo, signature: str, tx: dict | None =
     else:
         combo.status = "open"
         move_house_lines(combo)
+        from .db import PriceSnapshot
+        for leg in combo.legs:      # house odds have no chain to read history from, so record each move
+            if leg.market.origin == "house" and leg.market.last_yes_price is not None:
+                db.add(PriceSnapshot(market_id=leg.market_id, yes_price=leg.market.last_yes_price))
     db.commit()
     return combo
 

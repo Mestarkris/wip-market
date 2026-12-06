@@ -10,7 +10,10 @@ import { EventRow, LeadStory, NewsRow } from "../components/NewsCard";
 import { CATEGORIES } from "../lib/categories";
 import { SlipBody } from "../components/SlipBody";
 import { WinsTicker } from "../components/Wins";
-import { DailyCard, FlashBoard, LuckySpin, Pulse } from "../components/Casino";
+import { DailyCard, FlashBoard, Pulse } from "../components/Casino";
+import { Search, X } from "lucide-react";
+import { useStats } from "../lib/extras";
+import { useOddsFormat } from "../lib/odds";
 import { Empty, Skeleton } from "../components/ui";
 
 
@@ -58,6 +61,36 @@ function Group({ cat, stories, acct, marketsOf }: { cat: string; stories: StoryT
   );
 }
 
+const SORTS = [["trending", "Trending"], ["closing", "Closing soon"], ["new", "New"], ["bets", "Most bet"]] as const;
+type Sort = (typeof SORTS)[number][0];
+
+/** Search, sort and how odds read: one quiet row above the feed. */
+function Toolbar({ q, setQ, sort, setSort }: { q: string; setQ: (v: string) => void; sort: Sort; setSort: (v: Sort) => void }) {
+  const { format, setFormat } = useOddsFormat();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="relative flex h-10 min-w-0 flex-1 basis-56 items-center">
+        <Search size={16} strokeWidth={2} className="pointer-events-none absolute left-3 text-muted" aria-hidden />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search stories and questions" aria-label="Search"
+          className="h-10 w-full rounded-lg bg-panel pl-9 pr-9 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" />
+        {q && <button onClick={() => setQ("")} className="absolute right-2 grid h-7 w-7 place-items-center rounded-md text-muted hover:text-ink" aria-label="Clear search"><X size={14} strokeWidth={2} /></button>}
+      </label>
+      <div className="no-scrollbar flex gap-1 overflow-x-auto" role="group" aria-label="Sort">
+        {SORTS.map(([id, label]) => (
+          <button key={id} onClick={() => setSort(id)} aria-pressed={sort === id}
+            className={`press h-10 shrink-0 rounded-lg px-3 text-[13px] font-semibold ${sort === id ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel hover:text-ink"}`}>{label}</button>
+        ))}
+      </div>
+      <div className="flex h-10 shrink-0 items-center rounded-lg bg-panel p-1" role="group" aria-label="Show odds as">
+        {([["x", "2.10x"], ["pct", "48%"]] as const).map(([f, label]) => (
+          <button key={f} onClick={() => setFormat(f)} aria-pressed={format === f}
+            className={`press tnum h-8 rounded-md px-2.5 text-xs font-bold ${format === f ? "bg-panel-3 text-ink" : "text-muted hover:text-ink"}`}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function CategoryStrip({ cat, count }: { cat: string; count: (c: string) => number }) {
   const items: [string, string][] = [["all", "All"], ...CATEGORIES.map(([c, l]) => [c, l] as [string, string])];
   return (
@@ -76,6 +109,9 @@ export function Feed() {
   const [params] = useSearchParams();
   const cat = params.get("c") ?? "all";
   const [more, setMore] = useState(false);
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<Sort>("trending");
+  const stats = useStats().data;
   useEffect(() => setMore(false), [cat]);
   const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: 30_000 });
   const all = useMemo(() => stories.data ?? [], [stories.data]);
@@ -85,17 +121,29 @@ export function Feed() {
   const onchain = useOnchainMarkets(liveKeys);
   const acct = (m: MarketT) => (m.onchain_pubkey ? onchain.data?.get(m.onchain_pubkey) : undefined);
 
-  const inCat = (s: StoryT) => cat === "all" || s.category === cat;
+  const needle = q.trim().toLowerCase();
+  const matches = (s: StoryT) => !needle || s.title.toLowerCase().includes(needle)
+    || s.markets.some((m) => (m.group_title ?? m.question).toLowerCase().includes(needle) || (m.option_label ?? "").toLowerCase().includes(needle));
+  const inCat = (s: StoryT) => (cat === "all" || s.category === cat) && matches(s);
   const marketsOf = (s: StoryT) => s.markets.filter(shown);
   const openCount = (s: StoryT) => s.markets.filter(isOpen).length;
   // stories with a photo first, then the most widely covered, then the newest
-  const rank = (a: StoryT, b: StoryT) => +!!b.image_url - +!!a.image_url || b.outlets.length - a.outlets.length
+  const base = (a: StoryT, b: StoryT) => +!!b.image_url - +!!a.image_url || b.outlets.length - a.outlets.length
     || +new Date(b.updated_at) - +new Date(a.updated_at);
+  const staked = (s: StoryT) => s.markets.reduce((n, m) => n + (stats?.[m.id]?.staked ?? 0), 0);
+  const betsOn = (s: StoryT) => s.markets.reduce((n, m) => n + (stats?.[m.id]?.bets ?? 0), 0);
+  const closes = (s: StoryT) => Math.min(...s.markets.filter(isOpen).map((m) => +new Date(m.close_time)), Infinity);
+  const rank = (a: StoryT, b: StoryT) => sort === "closing" ? closes(a) - closes(b)
+    : sort === "new" ? +new Date(b.created_at) - +new Date(a.created_at)
+    : sort === "bets" ? staked(b) - staked(a) || base(a, b)
+    : betsOn(b) - betsOn(a) || base(a, b);
 
   const bettable = all.filter((s) => inCat(s) && s.markets.some((m) => isOpen(m) || upcoming(m))).sort(rank);
-  const lead = bettable.find((s) => s.image_url && openCount(s) > 0) ?? bettable[0];
+  const searching = needle.length > 0;
+  // the banner is an editorial pick; searching or re-sorting shows a plain list instead
+  const lead = searching || sort !== "trending" ? undefined : bettable.find((s) => s.image_url && openCount(s) > 0) ?? bettable[0];
   const restAll = bettable.filter((s) => s !== lead);
-  const perGroup = cat === "all" ? (more ? 99 : 4) : (more ? 999 : 16);
+  const perGroup = searching ? 999 : cat === "all" ? (more ? 99 : 4) : (more ? 999 : 16);
   const order = cat === "all" ? CATEGORIES.map(([c]) => c) : [cat];
   const groups = order.map((c) => [c, restAll.filter((s) => s.category === c)] as const).filter(([, ss]) => ss.length > 0)
     .sort((a, b) => b[1].length - a[1].length);
@@ -116,16 +164,19 @@ export function Feed() {
         ) : (
           <div className="space-y-6">
             <Pulse stories={all.filter(inCat)} />
-            {lead ? <div className="rise"><LeadStory s={lead} markets={marketsOf(lead)} acct={acct} /></div>
-              : <Empty title="No open questions in this category">Questions open within minutes of a story arriving. The latest reports are below</Empty>}
-            {cat === "all" && (
-              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <Toolbar q={q} setQ={setQ} sort={sort} setSort={setSort} />
+            {lead && <div className="rise"><LeadStory s={lead} markets={marketsOf(lead)} acct={acct} /></div>}
+            {!lead && bettable.length === 0 && (searching
+              ? <Empty title={`Nothing matches “${q.trim()}”`}>Try a team, a company, a coin or a person in the news</Empty>
+              : <Empty title="No open questions in this category">Questions open within minutes of a story arriving. The latest reports are below</Empty>)}
+            {cat === "all" && !searching && (
+              <div className="grid gap-6 lg:grid-cols-2">
                 <DailyCard markets={byId} />
-                <LuckySpin stories={all} />
+                <FlashBoard rows />
               </div>
             )}
+            {cat === "crypto" && !searching && <FlashBoard />}
             <WinsTicker />
-            {(cat === "all" || cat === "crypto") && <FlashBoard />}
             {groups.map(([c, ss]) => <Group key={c} cat={c} stories={ss.slice(0, perGroup)} acct={acct} marketsOf={marketsOf} />)}
             {hidden > 0 && (
               <button onClick={() => setMore(true)} className="press h-11 w-full rounded-xl bg-panel text-sm font-semibold text-ink-2 hover:bg-panel-2 hover:text-ink">

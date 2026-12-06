@@ -14,7 +14,9 @@ const sheet = { type: "spring", duration: 0.45, bounce: 0.12 } as const;
  */
 export function SlipDrawer() {
   const { legs, open, setOpen, mode, comboStake } = useSlip();
-  const onFeed = useLocation().pathname === "/";
+  const path = useLocation().pathname;
+  // pages with the slip as a permanent column on wide screens
+  const onFeed = path === "/" || path.startsWith("/q/");
   const stake = mode === "combo" || legs.some((l) => !l.marketPda) ? comboStake : legs.reduce((s, l) => s + (l.usdc || 0), 0);
   const hideWide = onFeed ? "xl:hidden" : "";
   const drag = useDragControls();

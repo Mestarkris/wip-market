@@ -45,11 +45,12 @@ your machine.
 
 ## Vercel (main address)
 
-The app is served at https://wip-market.vercel.app (Vercel project `wip-market`, free plan). Backpack blocks
-wallet connections from shared `github.io` addresses, so this is the address to share. To update it:
+The app is served at https://wip-market.vercel.app (Vercel project `wip-market`, free plan), with GitHub Pages
+as a mirror. To deploy both after a web change: `scripts/deploy-web.sh` (or `scripts/deploy-web.sh vercel`).
 
-```bash
-cd apps/web
-VITE_ENGINE_URL=<engine tunnel URL> npx vite build --base / --outDir /tmp/wip-vercel --emptyOutDir
-cp vercel.json /tmp/wip-vercel/ && cd /tmp/wip-vercel && npx vercel@68 deploy --prod --yes --project wip-market
-```
+## Engine address
+
+The engine runs on this machine behind a free Cloudflare quick tunnel, whose address changes when it restarts.
+`scripts/serve-public.sh` writes the current address to `engine-url.txt` on the repo's `engine` branch, and both
+websites read that file when they load, so nothing needs rebuilding. `scripts/serve-public.sh watch` also restarts
+the engine or the tunnel if either stops answering, and republishes the address.

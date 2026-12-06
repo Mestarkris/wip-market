@@ -36,12 +36,24 @@ Depth comes from surface steps, not borders. One floating shadow, `--shadow-floa
 - **Odds tile**: panel-2, label left, multiplier right in bold. Selected: green tint plus 1.5px inset green ring. Flashes green (shorter) or coral (longer) with an arrow for 1.2s when the price moves.
 - **Source tag**: sunk chip with a database icon naming the settling data (ESPN score, Yahoo close, CoinGecko, Wikipedia readers).
 - **Bet slip**: header with count badge, picks as panel-2 cards, perforated ticket edge, stake well, presets, display-type odds and payout, green place button and share button.
+- **Toolbar**: search field (panel, search icon), sort buttons (Trending, Closing soon, New, Most bet) and a
+  two-way odds switch, "2.10x" or "48%". The format choice is remembered per browser.
+- **Option rows**: a question with three or more options lists them as rows (full name, chance, odds button 96px
+  wide) so long names never truncate; two options stay side-by-side tiles. Settled questions fold into
+  "Settled (N)", open by default when nothing on the story is still open.
+- **Question header stats**: "12 bets · $86" with a people icon beside the source tag and time left.
+- **Question page** (`/q/:id`): display-type title, leading odds in display green, a step chart of each option's
+  chance (leader in accent, others in neutral steps, 24h / 7d / All), option rows, "How it settles" (closes,
+  settled from, if it can't be settled, full rules), a four-step timeline, and Activity / News tabs. The slip
+  sits beside it on wide screens.
+- **Stake presets** add to the stake (+$1, +$5, +$10, +$25) and Max fills to the wallet or payout cap.
 - **Pulse strip**: sunk band with a live dot, open questions and their leading multiplier moving left at a slow
   linear pace (80s a loop); pauses on hover or focus, scrolls by hand under reduced motion.
 - **Question of the day**: category-group header with a gold "Odds boost" chip; the boosted tile shows the old
   multiplier struck through and the new one in gold; a free-pick row of pill buttons under a hairline.
-- **Lucky slip**: three sunk reels; on spin each cycles through real questions with a 1.5px blur and lands in
+- **Lucky slip** (inside the empty slip): three sunk reels; on spin each cycles through real questions with a 1.5px blur and lands in
   turn (650, 950, 1250ms), then the picks join the slip. Reduced motion lands at once.
+- **Today row** (All stories): question of the day beside the flash board, which lists coins as rows there.
 - **Flash board**: one panel-2 card per coin with a display ticker, strike, mm:ss to the betting cut-off and a
   thin green bar draining to the deadline.
 - **Illustrations** (`src/components/Art.tsx`): authored SVG scenes per category on a slate plate (lectern and ballot, coin stack, bar chart and note, chip, towers and briefcase, clapperboard and star, goal and ball, front page), a blank ticket for empty states, a gold coin stack for wins.

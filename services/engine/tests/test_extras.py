@@ -145,3 +145,18 @@ def test_flash_opens_each_quarter_and_settles_from_price_after_close(db, monkeyp
     with TestClient(app) as c:
         assert all(s["status"] == "active" for s in c.get("/stories").json())
         assert len(c.get("/flash").json()["open"]) >= 0
+
+
+def test_question_page_has_history_stats_and_activity(db):
+    ms = _house_group(db)
+    c0 = Combo(wallet=WALLET, stake=10, odds=1.9, potential_payout=19.0, status="open", expires_at=utcnow())
+    c0.legs = [ComboLeg(market_id=ms[0].id, side="yes", price=0.5, odds=2.0)]
+    db.add(c0)
+    db.commit()
+    with TestClient(app) as c:
+        q = c.get(f"/questions/{ms[1].id}").json()
+        assert q["title"] == "Arsenal v Spurs: who wins?" and len(q["options"]) == 3
+        home = next(o for o in q["options"] if o["id"] == ms[0].id)
+        assert home["bets"] == 1 and home["staked"] == 10
+        assert q["activity"][0]["label"] == "Home" and q["activity"][0]["wallet"].startswith(WALLET[:4])
+        assert c.get("/stats/markets").json()[str(ms[0].id)] == {"bets": 1, "staked": 10.0}

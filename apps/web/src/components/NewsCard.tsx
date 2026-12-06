@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Clock, Database, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Clock, Database, Users, Zap } from "lucide-react";
 import type { MarketT, StoryT } from "../lib/api";
 import { DEFAULT_STAKE, useSlip, type Side } from "../lib/slip";
 import { fmtX, multiplier } from "../lib/combo";
-import { clock, outlet, pct, timeLeft } from "../lib/format";
+import { clock, outlet, pct, timeLeft, usd } from "../lib/format";
 import { isOpen, Outcome, yesPrice } from "./MarketCard";
 import { CategoryArt } from "./Art";
-import { useBoost } from "../lib/extras";
+import { useBoost, useStats } from "../lib/extras";
+import { useOddsFormat } from "../lib/odds";
 
 /** A story photo from the outlet's feed, or the category's illustration when there is none or it fails to load. */
 export function StoryImage({ src, category, className = "" }: { src?: string; category: string; label?: string; className?: string }) {
@@ -42,13 +43,15 @@ function useMove(price: number) {
 }
 
 /** One tap adds this side to the slip; the multiplier is what $1 returns if it wins. */
-export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side: Side; label: string; price: number; compact?: boolean }) {
+/** `bare` drops the label (rows that name the option beside the button). */
+export function OddsChip({ m, side, label, price, compact, bare }: { m: MarketT; side: Side; label: string; price: number; compact?: boolean; bare?: boolean }) {
   const leg = useSlip((s) => s.legs.find((l) => l.marketId === m.id));
   const toggle = useSlip((s) => s.toggle);
   const [err, setErr] = useState("");
   const selected = leg?.side === side;
   const tradable = isOpen(m) && (!!m.onchain_pubkey || m.house);
   const boost = useBoost()(m.id, side);
+  const format = useOddsFormat((s) => s.format);
   const x = multiplier(price) * boost;
   const move = useMove(price);
   function tap() {
@@ -63,14 +66,15 @@ export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side:
     <span className="relative min-w-0">
       <button onClick={tap} disabled={!tradable} aria-pressed={selected}
         aria-label={`${label}, ${fmtX(x)}${boost > 1 ? ", boosted" : ""}, ${pct(price)} chance. ${selected ? "Remove from" : "Add to"} slip`}
-        className={`press flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-10" : "h-12"} ${
+        className={`press flex w-full items-center ${bare ? "justify-center" : "justify-between"} gap-2 rounded-lg px-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-10" : "h-12"} ${
           selected ? "bg-accent/15 shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "bg-panel-2 hover:bg-panel-3"} ${move === "up" ? "flash-up" : move === "down" ? "flash-down" : ""}`}>
-        <span className={`truncate text-[13px] font-semibold ${selected ? "text-ink" : labelTone}`}>{label}</span>
+        {!bare && <span className={`truncate text-[13px] font-semibold ${selected ? "text-ink" : labelTone}`}>{label}</span>}
         <span className={`tnum flex shrink-0 items-center gap-1 text-[15px] font-bold ${selected ? "text-accent" : "text-ink"}`}>
           {move === "up" && <ArrowUp size={12} strokeWidth={2.5} className="text-accent" aria-hidden />}
           {move === "down" && <ArrowDown size={12} strokeWidth={2.5} className="text-no" aria-hidden />}
-          {boost > 1 && <span className="flex items-center gap-0.5 text-[11px] font-semibold text-muted line-through decoration-muted/70"><Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />{fmtX(multiplier(price))}</span>}
-          <span className={boost > 1 && !selected ? "text-gold" : undefined}>{fmtX(x)}</span>
+          {boost > 1 && format === "x" && <span className="flex items-center gap-0.5 text-[11px] font-semibold text-muted line-through decoration-muted/70"><Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />{fmtX(multiplier(price))}</span>}
+          {boost > 1 && format === "pct" && <Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />}
+          <span className={boost > 1 && !selected ? "text-gold" : undefined}>{format === "pct" ? pct(price) : fmtX(x)}</span>
         </span>
       </button>
       {err && <span role="status" className="absolute left-0 top-full z-10 mt-1 w-64 rounded-lg bg-panel-3 px-3 py-2 text-xs font-semibold text-ink shadow-[var(--shadow-float)]">{err}</span>}
@@ -93,7 +97,71 @@ function marketMeta(m: MarketT) {
   return isOpen(m) ? timeLeft(m.close_time) : m.resolution ? "Settled" : m.status === "live" ? "Awaiting result" : "Opens soon";
 }
 
-/** Markets of a story as bettable rows: option groups as a tile grid, yes/no questions as a pair. */
+type Block = { key: string; title: string; ms: MarketT[] };
+
+/** "12 bets · $86" for a question, from house bets on any of its options. */
+function BlockStats({ ms }: { ms: MarketT[] }) {
+  const stats = useStats().data;
+  const bets = ms.reduce((n, m) => n + (stats?.[m.id]?.bets ?? 0), 0);
+  const staked = ms.reduce((n, m) => n + (stats?.[m.id]?.staked ?? 0), 0);
+  if (!bets) return null;
+  return (
+    <span className="tnum inline-flex items-center gap-1 text-[11px] font-semibold text-muted" title={`${bets} bets, ${usd(staked)} staked`}>
+      <Users size={11} strokeWidth={2} aria-hidden />{bets} bet{bets === 1 ? "" : "s"} · {usd(staked).replace(/\.00$/, "")}
+    </span>
+  );
+}
+
+/** A question with three or more options reads as a list: the full option name, its chance, then the odds button. */
+function OptionRows({ ms, acct }: { ms: MarketT[]; acct: Acct }) {
+  const sorted = [...ms].sort((x, y) => yesPrice(y, acct(y)) - yesPrice(x, acct(x)));
+  return (
+    <ul className="divide-y divide-line overflow-hidden rounded-lg bg-sunk/60">
+      {sorted.map((m) => {
+        const p = yesPrice(m, acct(m));
+        return (
+          <li key={m.id} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_96px] items-center gap-3 py-1 pl-3 pr-1">
+            <span className="text-[13px] font-semibold leading-snug text-ink-2">{m.option_label}</span>
+            <span className="tnum text-xs font-semibold text-muted">{pct(p)}</span>
+            {m.resolution ? <span className="flex h-9 items-center justify-center"><Outcome m={m} /></span>
+              : <OddsChip m={m} side="yes" label={m.option_label ?? "Yes"} price={p} compact bare />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function QuestionBlock({ b, acct, cols }: { b: Block; acct: Acct; cols: 2 | 3 }) {
+  const first = b.ms[0];
+  const grid = cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2";
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Link to={`/q/${first.id}`} className="min-w-0 text-[13px] font-semibold leading-snug text-ink transition-colors duration-150 hover:text-accent">{short(b.title)}</Link>
+        <span className="ml-auto flex items-center gap-2">
+          <BlockStats ms={b.ms} />
+          <SourceTag m={first} />
+          <span className="tnum inline-flex items-center gap-1 text-[11px] font-semibold text-muted"><Clock size={11} strokeWidth={2} aria-hidden />{marketMeta(first)}</span>
+        </span>
+      </div>
+      {b.ms.length > 2 ? <OptionRows ms={b.ms} acct={acct} /> : b.ms.length === 2 ? (
+        <div className={`grid gap-2 ${grid}`}>
+          {[...b.ms].sort((x, y) => yesPrice(y, acct(y)) - yesPrice(x, acct(x))).map((m) =>
+            m.resolution ? <div key={m.id} className="flex h-10 items-center justify-between rounded-lg bg-sunk px-3 text-[13px]"><span className="truncate text-ink-2">{m.option_label}</span><Outcome m={m} /></div>
+              : <OddsChip key={m.id} m={m} side="yes" label={m.option_label ?? "Yes"} price={yesPrice(m, acct(m))} compact />)}
+        </div>
+      ) : first.resolution ? <Outcome m={first} /> : (
+        <div className="grid grid-cols-2 gap-2">
+          <OddsChip m={first} side="yes" label="Yes" price={yesPrice(first, acct(first))} compact />
+          <OddsChip m={first} side="no" label="No" price={1 - yesPrice(first, acct(first))} compact />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Markets of a story as bettable questions; questions already settled fold into one "Settled" line. */
 export function StoryMarkets({ markets, acct, max = 3, cols = 3 }: { markets: MarketT[]; acct: Acct; max?: number; cols?: 2 | 3 }) {
   const groups = new Map<string, MarketT[]>();
   const singles: MarketT[] = [];
@@ -101,41 +169,30 @@ export function StoryMarkets({ markets, acct, max = 3, cols = 3 }: { markets: Ma
     if (m.group_title) groups.set(m.group_title, [...(groups.get(m.group_title) ?? []), m]);
     else singles.push(m);
   }
-  const blocks = [
+  const blocks: Block[] = [
     ...[...groups.entries()].map(([title, ms]) => ({ key: `g${title}`, title, ms })),
     ...singles.map((m) => ({ key: `m${m.id}`, title: m.question, ms: [m] })),
   ];
-  const shown = blocks.slice(0, max);
-  const grid = cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2";
+  const done = (b: Block) => b.ms.every((m) => !!m.resolution);
+  const live = blocks.filter((b) => !done(b));
+  const settled = blocks.filter(done);
+  // a story with nothing left open shows its results straight away
+  const [showSettled, setShowSettled] = useState(live.length === 0);
+  const shown = live.slice(0, max);
   return (
     <div className="space-y-4">
-      {shown.map((b) => {
-        const first = b.ms[0];
-        return (
-          <div key={b.key}>
-            <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Link to={b.ms.length > 1 ? `/story/${first.story_id}` : `/market/${first.id}`} className="min-w-0 text-[13px] font-semibold leading-snug text-ink transition-colors duration-150 hover:text-accent">{short(b.title)}</Link>
-              <span className="ml-auto flex items-center gap-2">
-                <SourceTag m={first} />
-                <span className="tnum inline-flex items-center gap-1 text-[11px] font-semibold text-muted"><Clock size={11} strokeWidth={2} aria-hidden />{marketMeta(first)}</span>
-              </span>
-            </div>
-            {b.ms.length > 1 ? (
-              <div className={`grid gap-2 ${grid}`}>
-                {[...b.ms].sort((x, y) => yesPrice(y, acct(y)) - yesPrice(x, acct(x))).map((m) =>
-                  m.resolution ? <div key={m.id} className="flex h-10 items-center justify-between rounded-lg bg-sunk px-3 text-[13px]"><span className="truncate text-ink-2">{m.option_label}</span><Outcome m={m} /></div>
-                    : <OddsChip key={m.id} m={m} side="yes" label={m.option_label ?? "Yes"} price={yesPrice(m, acct(m))} compact />)}
-              </div>
-            ) : first.resolution ? <Outcome m={first} /> : (
-              <div className="grid grid-cols-2 gap-2">
-                <OddsChip m={first} side="yes" label="Yes" price={yesPrice(first, acct(first))} compact />
-                <OddsChip m={first} side="no" label="No" price={1 - yesPrice(first, acct(first))} compact />
-              </div>
-            )}
-          </div>
-        );
-      })}
-      {blocks.length > max && <Link to={`/story/${markets[0].story_id}`} className="inline-block text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-accent">+{blocks.length - max} more on this story</Link>}
+      {shown.map((b) => <QuestionBlock key={b.key} b={b} acct={acct} cols={cols} />)}
+      {live.length > max && <Link to={`/story/${markets[0].story_id}`} className="inline-block text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-accent">+{live.length - max} more on this story</Link>}
+      {settled.length > 0 && (
+        <div>
+          <button onClick={() => setShowSettled((v) => !v)} aria-expanded={showSettled}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-muted transition-colors duration-150 hover:text-ink">
+            Settled ({settled.length})
+            <ChevronDown size={14} strokeWidth={2} className={`transition-transform duration-200 ${showSettled ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+          {showSettled && <div className="mt-3 space-y-4">{settled.map((b) => <QuestionBlock key={b.key} b={b} acct={acct} cols={cols} />)}</div>}
+        </div>
+      )}
     </div>
   );
 }

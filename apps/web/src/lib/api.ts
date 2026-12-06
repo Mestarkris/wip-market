@@ -1,4 +1,4 @@
-import { ENGINE_URL } from "./config";
+import { engineUrl, forgetEngineUrl } from "./config";
 
 export type SourceT = { id: number; handle: string; name: string; calls: number; correct: number; score: number };
 export type ResolutionT = {
@@ -11,7 +11,7 @@ export type MarketT = {
   resolution_source: string; close_time: string; initial_probability: number; probability_method: string;
   status: string; origin: string; prompt_version: string; parent_market_id: number | null; required_parent_outcome: string | null;
   onchain_pubkey: string | null; create_signature: string | null; last_yes_price: number | null; is_demo: boolean;
-  group_title: string | null; option_label: string | null; house: boolean;
+  group_title: string | null; option_label: string | null; house: boolean; created_at?: string;
   claim_source: SourceT | null; resolution: ResolutionT | null;
   story?: { id: number; title: string; category: string; stage: string; image_url?: string };
 };
@@ -47,13 +47,24 @@ export type PlayerStatsT = {
 };
 export type PlayerT = { wallet: string; points: number; won: number; lost: number; streak: number };
 export type CashoutT = { value: number | null; reason: string; message: string | null };
+export type StatT = { bets: number; staked: number };
+export type QuestionOptionT = MarketT & { history: { p: number; at: string }[]; bets: number; staked: number };
+export type ActivityT = { at: string; wallet: string; market_id: number; label: string; side: "yes" | "no"; odds: number; stake: number; picks: number; result: string };
+export type QuestionT = { story: StoryT; title: string; options: QuestionOptionT[]; activity: ActivityT[] };
 export type WinT = { id: number; wallet: string; payout: number; odds: number; legs: number; paid_at: string; payout_sig: string };
 
 async function req<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
-  const res = await fetch(ENGINE_URL + path, {
-    ...init,
-    headers: { "content-type": "application/json", ...(token ? { "x-admin-token": token } : {}), ...(init.headers ?? {}) },
-  });
+  const base = await engineUrl();
+  let res: Response;
+  try {
+    res = await fetch(base + path, {
+      ...init,
+      headers: { "content-type": "application/json", ...(token ? { "x-admin-token": token } : {}), ...(init.headers ?? {}) },
+    });
+  } catch (e) {
+    forgetEngineUrl();
+    throw e;
+  }
   if (!res.ok) {
     const text = await res.text();
     let detail = text;
@@ -77,6 +88,8 @@ export const api = {
     mine: (wallet: string) => req<ComboT[]>(`/combos?wallet=${wallet}`),
     wins: () => req<WinT[]>("/wins"),
   },
+  stats: () => req<Record<string, StatT>>("/stats/markets"),
+  question: (id: number) => req<QuestionT>(`/questions/${id}`),
   daily: () => req<DailyT | null>("/daily"),
   dailyMessage: (marketId: number) => req<{ message: string }>(`/daily/message?market_id=${marketId}`),
   dailyPick: (wallet: string, marketId: number, signature: string) =>

@@ -19,3 +19,8 @@ export async function signText(signMessage: ((m: Uint8Array) => Promise<Uint8Arr
   if (!signMessage) throw new Error("This wallet cannot sign messages. Try Phantom or Solflare");
   return toB64(await signMessage(new TextEncoder().encode(text)));
 }
+
+/** Bets and money staked per open question option (house bets), for card footers. */
+export function useStats() {
+  return useQuery({ queryKey: ["stats"], queryFn: api.stats, refetchInterval: 30_000, staleTime: 15_000 });
+}

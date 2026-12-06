@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { AnimatePresence, animate, motion, useReducedMotion } from "motion/react";
 import { Check, Link2, Ticket, X } from "lucide-react";
@@ -12,9 +12,11 @@ import { USDC_MINT } from "../lib/config";
 import { pct, usd } from "../lib/format";
 import { Feedback } from "./TradePanel";
 import { TicketArt } from "./Art";
+import { LuckySpin } from "./Casino";
+import { api } from "../lib/api";
 import { useBoost } from "../lib/extras";
 
-const PRESETS = [5, 10, 25, 50];
+const PRESETS = [1, 5, 10, 25];
 const MAX_PAYOUT = 250;
 const MIN_ODDS = 1.1;
 const STEPS = [
@@ -40,13 +42,16 @@ function Count({ value, format = usd }: { value: number; format?: (n: number) =>
   return <span ref={ref}>{format(value)}</span>;
 }
 
-function Presets({ value, onPick }: { value: number; onPick: (v: number) => void }) {
+/** Quick amounts add to the stake (+$1, +$5…); Max fills it to what the wallet and the payout cap allow. */
+function Presets({ value, onPick, max }: { value: number; onPick: (v: number) => void; max: number }) {
   return (
-    <div className="grid grid-cols-4 gap-1.5">
+    <div className="grid grid-cols-5 gap-1.5">
       {PRESETS.map((v) => (
-        <button key={v} onClick={() => onPick(v)}
-          className={`press tnum h-8 rounded-md text-xs font-bold ${value === v ? "bg-panel-3 text-ink" : "bg-sunk text-ink-2 hover:bg-panel-2 hover:text-ink"}`}>${v}</button>
+        <button key={v} onClick={() => onPick(Math.round(((value || 0) + v) * 100) / 100)}
+          className="press tnum h-8 rounded-md bg-sunk text-xs font-bold text-ink-2 hover:bg-panel-2 hover:text-ink">+${v}</button>
       ))}
+      <button onClick={() => max > 0 && onPick(max)} disabled={max <= 0}
+        className="press h-8 rounded-md bg-sunk text-xs font-bold text-ink-2 hover:bg-panel-2 hover:text-ink disabled:opacity-40">Max</button>
     </div>
   );
 }
@@ -59,6 +64,25 @@ function StakeInput({ value, onChange, label, big }: { value: number; onChange: 
         className={`tnum w-full min-w-0 bg-transparent font-bold text-ink outline-none ${big ? "text-lg" : "text-sm"}`} />
       {big && <span className="shrink-0 text-xs font-semibold text-muted">test USDC</span>}
     </label>
+  );
+}
+
+/** An empty slip offers the steps and a spin that fills it with three picks. */
+function EmptySlip() {
+  const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), staleTime: 30_000 });
+  return (
+    <div>
+      <div className="text-center">
+        <TicketArt className="mx-auto h-24 w-44" />
+        <p className="mt-2 text-sm font-bold">Your slip is empty</p>
+        <ul className="mx-auto mt-3 max-w-[280px] space-y-2 text-left">
+          {STEPS.map((t) => (
+            <li key={t} className="flex gap-2 text-[13px] text-ink-2"><Check size={16} strokeWidth={2} className="mt-0.5 shrink-0 text-accent" aria-hidden />{t}</li>
+          ))}
+        </ul>
+      </div>
+      {stories.data && <div className="mt-4"><LuckySpin stories={stories.data} inSlip /></div>}
+    </div>
   );
 }
 
@@ -156,17 +180,7 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
           </div>
         )}
 
-        {legs.length === 0 && (
-          <div className="text-center">
-            <TicketArt className="mx-auto h-28 w-48" />
-            <p className="mt-2 text-sm font-bold">Your slip is empty</p>
-            <ul className="mx-auto mt-4 max-w-[280px] space-y-2 text-left">
-              {STEPS.map((t) => (
-                <li key={t} className="flex gap-2 text-[13px] text-ink-2"><Check size={16} strokeWidth={2} className="mt-0.5 shrink-0 text-accent" aria-hidden />{t}</li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {legs.length === 0 && <EmptySlip />}
 
         <ul className="space-y-2">
           <AnimatePresence initial={false}>
@@ -187,7 +201,7 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
                 </div>
                 {!combo && (
                   <div className="mt-3 grid grid-cols-[1fr_96px] items-center gap-2">
-                    <Presets value={l.usdc} onPick={(v) => update(l.marketId, { usdc: v })} />
+                    <Presets value={l.usdc} onPick={(v) => update(l.marketId, { usdc: v })} max={Math.floor(cash * 100) / 100} />
                     <StakeInput value={l.usdc} onChange={(v) => update(l.marketId, { usdc: v })} label="Stake in test USDC" />
                     {quote && <span className="tnum col-span-2 text-right text-xs font-semibold text-muted">Pays {usd(quote.payoutIfWin)}</span>}
                   </div>
@@ -209,7 +223,7 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
                   <span className="tnum font-display text-2xl font-bold text-accent"><Count value={odds} format={fmtX} /></span>
                 </div>
                 <StakeInput big value={comboStake} onChange={setComboStake} label="Bet stake in test USDC" />
-                <Presets value={comboStake} onPick={setComboStake} />
+                <Presets value={comboStake} onPick={setComboStake} max={Math.floor(Math.min(cash || MAX_PAYOUT, MAX_PAYOUT / odds) * 100) / 100} />
                 <dl className="tnum space-y-1.5 text-[13px]">
                   <div className="flex items-baseline justify-between">
                     <dt className="font-semibold text-ink-2">{many ? "Pays if every pick wins" : "Pays if it wins"}</dt>

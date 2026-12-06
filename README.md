@@ -42,6 +42,10 @@ designs, AMMs, resolution and oracles, tools for creating markets). Devnet only,
 - **Question of the day, with an odds boost:** each day the engine features one house question closing within
   36 hours; its favourite pays 25% more, and every wallet gets one free pick on it (no stake, signed with the
   wallet). Correct calls earn 10 points; the Leaderboard ranks callers by points and streak.
+- **Question pages:** every question has its own page with each option's chance over time (house odds are
+  recorded as they move), the odds, how it settles, a timeline, recent bets and the story's coverage.
+- **Find and sort:** search stories and questions, sort by trending, closing soon, new or most bet, and switch odds
+  between multipliers and percentages.
 - **Lucky slip:** a Spin button rolls three reels of headlines and lands one pick from each of three stories on
   the slip.
 - **Flash:** BTC, ETH and SOL higher or lower over the next 15 minutes, opened every quarter hour at the

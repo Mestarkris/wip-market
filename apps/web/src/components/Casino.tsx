@@ -133,7 +133,7 @@ function draw(all: Pick[], n: number): Pick[] {
 }
 
 /** Three reels of headlines: spin, and the slip fills with one pick from each of three different stories. */
-export function LuckySpin({ stories }: { stories: StoryT[] }) {
+export function LuckySpin({ stories, inSlip }: { stories: StoryT[]; inSlip?: boolean }) {
   const all = useMemo(() => pool(stories), [stories]);
   const { add, remove, setOpen } = useSlip();
   const reduce = useReducedMotion();
@@ -160,7 +160,7 @@ export function LuckySpin({ stories }: { stories: StoryT[] }) {
         if (e) errs.push(e); else lastAdded.current.push(p.m.id);
       }
       setNote(errs.length ? errs[0] : `${lastAdded.current.length} picks added to your slip`);
-      if (window.innerWidth < 1280 && lastAdded.current.length) setOpen(true);
+      if (!inSlip && window.innerWidth < 1280 && lastAdded.current.length) setOpen(true);
     };
     if (reduce) { setReels(final); land(); return; }
     setSpinning([true, true, true]);
@@ -178,11 +178,11 @@ export function LuckySpin({ stories }: { stories: StoryT[] }) {
   const total = reels.every(Boolean) ? (reels as Pick[]).reduce((o, p) => o * multiplier(p.price), 1) * 0.95 : null;
 
   return (
-    <section aria-label="Lucky slip" className="flex flex-col overflow-hidden rounded-xl bg-panel">
+    <section aria-label="Lucky slip" className={`flex flex-col overflow-hidden rounded-xl ${inSlip ? "bg-sunk/70" : "bg-panel"}`}>
       <header className="flex h-12 items-center gap-2 border-b border-line px-4">
         <Dices size={18} strokeWidth={2} className="text-accent" aria-hidden />
         <h2 className="text-sm font-bold">Lucky slip</h2>
-        <span className="text-xs font-semibold text-muted">Three stories, one spin</span>
+        {!inSlip && <span className="text-xs font-semibold text-muted">Three stories, one spin</span>}
         {total && !busy && <span className="tnum ml-auto font-display text-xl font-bold text-accent">{fmtX(total)}</span>}
       </header>
       <ol className="flex-1 space-y-2 p-4" aria-live="polite">
@@ -246,7 +246,7 @@ export function Pulse({ stories }: { stories: StoryT[] }) {
 // ---------------------------------------------------------------- flash board
 const STRIKE = /than (\$[\d,.]+)/;
 
-function FlashCoin({ ms }: { ms: MarketT[] }) {
+function FlashCoin({ ms, row }: { ms: MarketT[]; row?: boolean }) {
   const now = useNow();
   const hi = ms.find((m) => m.option_label === "Higher")!, lo = ms.find((m) => m.option_label === "Lower")!;
   const ticker = hi.group_title?.split(" ")[0] ?? "";
@@ -255,6 +255,26 @@ function FlashCoin({ ms }: { ms: MarketT[] }) {
   const betUntil = closeAt - 2 * 60_000;
   const canBet = now < betUntil;
   const share = Math.max(0, Math.min(1, (closeAt - now) / (15 * 60_000)));
+  if (row) return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+      <div className="min-w-0">
+        <div className="flex items-baseline gap-2">
+          <span className="font-display text-xl font-bold">{ticker}</span>
+          <span className="tnum truncate text-xs font-semibold text-muted">from {strike}</span>
+          <span className={`tnum ml-auto text-sm font-bold ${canBet ? "text-ink" : "text-muted"}`}>{canBet ? mmss(betUntil - now) : "Closed"}</span>
+        </div>
+        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-sunk" aria-hidden>
+          <div className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear" style={{ width: `${share * 100}%` }} />
+        </div>
+      </div>
+      <div className="grid w-[188px] grid-cols-2 gap-2">
+        {canBet ? <>
+          <OddsChip m={hi} side="yes" label="Up" price={yesPrice(hi)} compact />
+          <OddsChip m={lo} side="yes" label="Down" price={yesPrice(lo)} compact />
+        </> : <p className="col-span-2 text-center text-xs font-semibold text-muted">Next round soon</p>}
+      </div>
+    </li>
+  );
   return (
     <div className="rounded-lg bg-panel-2 p-3">
       <div className="flex items-baseline gap-2">
@@ -277,7 +297,7 @@ function FlashCoin({ ms }: { ms: MarketT[] }) {
 }
 
 /** BTC, ETH and SOL up or down over the next quarter hour: the fastest bets on the board. */
-export function FlashBoard() {
+export function FlashBoard({ rows }: { rows?: boolean }) {
   const flash = useQuery({ queryKey: ["flash"], queryFn: api.flash, refetchInterval: 15_000 });
   const now = Date.now();
   const open = (flash.data?.open ?? []).filter((m) => new Date(m.close_time).getTime() - 2 * 60_000 > now);
@@ -292,15 +312,16 @@ export function FlashBoard() {
   const recent = flash.data?.recent ?? [];
   if (!coins.length && !recent.length) return null;
   return (
-    <section aria-label="Flash markets" className="overflow-hidden rounded-xl bg-panel">
+    <section aria-label="Flash markets" className="flex flex-col overflow-hidden rounded-xl bg-panel">
       <header className="flex h-12 items-center gap-2 border-b border-line px-4">
         <Timer size={18} strokeWidth={2} className="text-accent" aria-hidden />
         <h2 className="text-sm font-bold">Flash</h2>
-        <span className="text-xs font-semibold text-muted">Higher or lower in 15 minutes</span>
+        <span className="text-xs font-semibold text-muted">Up or down in 15 minutes</span>
       </header>
-      <div className="grid gap-2 p-4 sm:grid-cols-3">{coins.map((ms) => <FlashCoin key={ms[0].id} ms={ms} />)}</div>
+      {rows ? <ul className="divide-y divide-line px-4">{coins.map((ms) => <FlashCoin key={ms[0].id} ms={ms} row />)}</ul>
+        : <div className="grid gap-2 p-4 sm:grid-cols-3">{coins.map((ms) => <FlashCoin key={ms[0].id} ms={ms} />)}</div>}
       {recent.length > 0 && (
-        <ul className="no-scrollbar flex gap-4 overflow-x-auto border-t border-line px-4 py-3" aria-label="Recent flash results">
+        <ul className="no-scrollbar mt-auto flex gap-4 overflow-x-auto border-t border-line px-4 py-3" aria-label="Recent flash results">
           {recent.map((m) => {
             const r = m.resolution;
             const up = r?.outcome === "yes";
