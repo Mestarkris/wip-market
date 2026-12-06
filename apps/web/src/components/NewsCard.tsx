@@ -223,7 +223,7 @@ export function LeadStory({ s, markets, acct }: { s: StoryT; markets: MarketT[];
   return <LeadCarousel items={[{ s, markets }]} acct={acct} />;
 }
 
-const LEAD_MS = 7000;
+const LEAD_MS = 5000;
 const ease = [0.23, 1, 0.32, 1] as const;
 
 /** One lead story per section, rotating: the photo zooms out slowly, the next story crossfades in when the bar fills.

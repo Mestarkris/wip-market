@@ -65,7 +65,7 @@ input[type="number"] { -moz-appearance: textfield; }
 
 /* lead carousel: the active tab's bar fills over the slide's time, then the next story comes in; hover holds it */
 @keyframes lead-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.lead-progress { transform-origin: left; animation: lead-progress 7s linear both; }
+.lead-progress { transform-origin: left; animation: lead-progress 5s linear both; }
 .lead-held .lead-progress { animation-play-state: paused; }
 
 /* pressable: every button-like element confirms the press */
