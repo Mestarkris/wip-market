@@ -4,7 +4,7 @@ import { usd } from "./format";
 
 const W = 1200, H = 630;
 const C = { bg: "#0f1b25", panel: "#15242f", panel2: "#1e3140", ink: "#eef4f8", ink2: "#a6b9c7", muted: "#7f95a5", accent: "#2fe07a", gold: "#f5c451" };
-const SITE = "mestarkris.github.io/wip-market";
+const SITE = "wip-market.vercel.app";
 
 function fit(ctx: CanvasRenderingContext2D, text: string, max: number) {
   if (ctx.measureText(text).width <= max) return text;

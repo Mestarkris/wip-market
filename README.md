@@ -8,7 +8,7 @@ WIP Market turns breaking news into prediction markets on Solana within minutes.
 when the first answer lands. Every market is priced and settled by **pm-AMM** (Paradigm's prediction-market
 AMM, deployed by PREDICT/Spark).
 
-**Live demo (devnet):** https://mestarkris.github.io/wip-market · deploy guide: [docs/HOSTING.md](docs/HOSTING.md)
+**Live demo (devnet):** https://wip-market.vercel.app (mirror: https://mestarkris.github.io/wip-market; some wallets, such as Backpack, block shared github.io addresses) · deploy guide: [docs/HOSTING.md](docs/HOSTING.md)
 
 Built for the Solana Foundation *Perps and Prediction Markets* hackathon (Prediction Markets: new market
 designs, AMMs, resolution and oracles, tools for creating markets). Devnet only, test USDC.

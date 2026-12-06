@@ -42,3 +42,14 @@ Render's free web service can run the engine (`uv run uvicorn app.main:app --hos
 `services/engine`, with `WORKER=1`). It sleeps after ~15 minutes without traffic and its disk is wiped on
 restart, so use a free Neon Postgres `DATABASE_URL` there. The keeper needs a long-running process; keep it on
 your machine.
+
+## Vercel (main address)
+
+The app is served at https://wip-market.vercel.app (Vercel project `wip-market`, free plan). Backpack blocks
+wallet connections from shared `github.io` addresses, so this is the address to share. To update it:
+
+```bash
+cd apps/web
+VITE_ENGINE_URL=<engine tunnel URL> npx vite build --base / --outDir /tmp/wip-vercel --emptyOutDir
+cp vercel.json /tmp/wip-vercel/ && cd /tmp/wip-vercel && npx vercel@68 deploy --prod --yes --project wip-market
+```
