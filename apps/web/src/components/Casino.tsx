@@ -256,7 +256,9 @@ function FlashCoin({ ms, row }: { ms: MarketT[]; row?: boolean }) {
   const canBet = now < betUntil;
   const share = Math.max(0, Math.min(1, (closeAt - now) / (15 * 60_000)));
   if (row) return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+    <li className="@container py-3">
+      {/* side by side when the board is wide enough for full "Down 2.00x" buttons; stacked when it is not */}
+      <div className="grid items-center gap-3 @md:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
           <span className="font-display text-xl font-bold">{ticker}</span>
@@ -267,11 +269,12 @@ function FlashCoin({ ms, row }: { ms: MarketT[]; row?: boolean }) {
           <div className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear" style={{ width: `${share * 100}%` }} />
         </div>
       </div>
-      <div className="grid w-[188px] grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 @md:w-[236px]">
         {canBet ? <>
           <OddsChip m={hi} side="yes" label="Up" price={yesPrice(hi)} compact />
           <OddsChip m={lo} side="yes" label="Down" price={yesPrice(lo)} compact />
         </> : <p className="col-span-2 text-center text-xs font-semibold text-muted">Next round soon</p>}
+      </div>
       </div>
     </li>
   );
