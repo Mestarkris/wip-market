@@ -112,11 +112,12 @@ function Rail() {
           <li><RailLink to="/sources" icon={Newspaper} label="Sources" active={pathname === "/sources"} /></li>
           <li><RailLink to="/admin" icon={Shield} label="Admin" active={pathname === "/admin"} /></li>
         </ul>
+        {/* inside the scroll area, so on short screens it never sits on top of the last links */}
+        <div className="mt-6 rounded-xl bg-panel p-4">
+          <p className="flex items-center gap-2 text-xs font-semibold text-ink"><Radio size={14} strokeWidth={2} className="text-accent" aria-hidden />Solana devnet</p>
+          <p className="mt-1 text-xs text-muted">Test USDC only. Winners are paid by the house wallet automatically</p>
+        </div>
       </nav>
-      <div className="m-3 rounded-xl bg-panel p-4">
-        <p className="flex items-center gap-2 text-xs font-semibold text-ink"><Radio size={14} strokeWidth={2} className="text-accent" aria-hidden />Solana devnet</p>
-        <p className="mt-1 text-xs text-muted">Test USDC only. Winners are paid by the house wallet automatically</p>
-      </div>
     </aside>
   );
 }
