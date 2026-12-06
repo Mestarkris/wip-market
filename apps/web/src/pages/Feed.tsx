@@ -6,14 +6,14 @@ import { api, type MarketT, type StoryT } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
 import { decodeSlip, useSlip } from "../lib/slip";
 import { isOpen } from "../components/MarketCard";
-import { EventRow, LeadStory, NewsRow } from "../components/NewsCard";
+import { EventRow, LeadStory, NewsRow, QuestionCard } from "../components/NewsCard";
 import { CATEGORIES } from "../lib/categories";
 import { SlipBody } from "../components/SlipBody";
 import { WinsTicker } from "../components/Wins";
 import { DailyCard, FlashBoard, Pulse } from "../components/Casino";
-import { Search, X } from "lucide-react";
+import { LayoutGrid, Rows3, Search, X } from "lucide-react";
 import { useStats } from "../lib/extras";
-import { useOddsFormat } from "../lib/odds";
+import { useFeedLayout, useOddsFormat } from "../lib/odds";
 import { Empty, Skeleton } from "../components/ui";
 
 
@@ -48,6 +48,18 @@ function Group({ cat, stories, acct, marketsOf }: { cat: string; stories: StoryT
   const meta = CATEGORIES.find(([c]) => c === cat);
   const Icon = meta?.[2];
   const open = stories.flatMap((s) => s.markets).filter(isOpen).length;
+  const layout = useFeedLayout((s) => s.layout);
+  if (layout === "grid") return (
+    <section aria-label={meta?.[1] ?? cat}>
+      <header className="mb-3 flex h-8 items-center gap-2">
+        {Icon && <Icon size={18} strokeWidth={1.75} className="text-accent" aria-hidden />}
+        <h2 className="text-[15px] font-bold capitalize">{meta?.[1] ?? cat}</h2>
+        <span className="tnum text-xs font-semibold text-muted">{open} open</span>
+        <Link to={`/?c=${cat}`} className="ml-auto text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-accent">View all</Link>
+      </header>
+      <div className="stagger grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">{stories.map((s) => <QuestionCard key={s.id} s={s} markets={marketsOf(s)} acct={acct} />)}</div>
+    </section>
+  );
   return (
     <section aria-label={meta?.[1] ?? cat} className="overflow-hidden rounded-xl bg-panel">
       <header className="flex h-12 items-center gap-2 border-b border-line px-4">
@@ -67,6 +79,7 @@ type Sort = (typeof SORTS)[number][0];
 /** Search, sort and how odds read: one quiet row above the feed. */
 function Toolbar({ q, setQ, sort, setSort }: { q: string; setQ: (v: string) => void; sort: Sort; setSort: (v: Sort) => void }) {
   const { format, setFormat } = useOddsFormat();
+  const { layout, setLayout } = useFeedLayout();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="relative flex h-10 min-w-0 flex-1 basis-56 items-center">
@@ -85,6 +98,12 @@ function Toolbar({ q, setQ, sort, setSort }: { q: string; setQ: (v: string) => v
         {([["x", "2.10x"], ["pct", "48%"]] as const).map(([f, label]) => (
           <button key={f} onClick={() => setFormat(f)} aria-pressed={format === f}
             className={`press tnum h-8 rounded-md px-2.5 text-xs font-bold ${format === f ? "bg-panel-3 text-ink" : "text-muted hover:text-ink"}`}>{label}</button>
+        ))}
+      </div>
+      <div className="flex h-10 shrink-0 items-center rounded-lg bg-panel p-1" role="group" aria-label="Layout">
+        {([["grid", "Grid", LayoutGrid], ["rows", "Rows", Rows3]] as const).map(([l, label, Icon]) => (
+          <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} aria-label={label} title={label}
+            className={`press grid h-8 w-8 place-items-center rounded-md ${layout === l ? "bg-panel-3 text-ink" : "text-muted hover:text-ink"}`}><Icon size={16} strokeWidth={2} aria-hidden /></button>
         ))}
       </div>
     </div>
@@ -143,7 +162,9 @@ export function Feed() {
   // the banner is an editorial pick; searching or re-sorting shows a plain list instead
   const lead = searching || sort !== "trending" ? undefined : bettable.find((s) => s.image_url && openCount(s) > 0) ?? bettable[0];
   const restAll = bettable.filter((s) => s !== lead);
-  const perGroup = searching ? 999 : cat === "all" ? (more ? 99 : 4) : (more ? 999 : 16);
+  const layout = useFeedLayout((st) => st.layout);
+  // six cards fill two rows of a 2- or 3-column grid; rows stay at four
+  const perGroup = searching ? 999 : cat === "all" ? (more ? 99 : layout === "grid" ? 6 : 4) : (more ? 999 : 18);
   const order = cat === "all" ? CATEGORIES.map(([c]) => c) : [cat];
   const groups = order.map((c) => [c, restAll.filter((s) => s.category === c)] as const).filter(([, ss]) => ss.length > 0)
     .sort((a, b) => b[1].length - a[1].length);

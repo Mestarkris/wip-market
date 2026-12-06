@@ -67,12 +67,12 @@ export function OddsChip({ m, side, label, price, compact, bare }: { m: MarketT;
       <button onClick={tap} disabled={!tradable} aria-pressed={selected}
         aria-label={`${label}, ${fmtX(x)}${boost > 1 ? ", boosted" : ""}, ${pct(price)} chance. ${selected ? "Remove from" : "Add to"} slip`}
         className={`press flex w-full items-center ${bare ? "justify-center" : "justify-between"} gap-2 rounded-lg px-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-10" : "h-12"} ${
-          selected ? "bg-accent/15 shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "bg-panel-2 hover:bg-panel-3"} ${move === "up" ? "flash-up" : move === "down" ? "flash-down" : ""}`}>
-        {!bare && <span className={`truncate text-[13px] font-semibold ${selected ? "text-ink" : labelTone}`}>{label}</span>}
-        <span className={`tnum flex shrink-0 items-center gap-1 text-[15px] font-bold ${selected ? "text-accent" : "text-ink"}`}>
-          {move === "up" && <ArrowUp size={12} strokeWidth={2.5} className="text-accent" aria-hidden />}
+          selected ? "bg-accent" : "bg-accent/10 hover:bg-accent/[0.16]"} ${move === "up" ? "flash-up" : move === "down" ? "flash-down" : ""}`}>
+        {!bare && <span className={`truncate text-[13px] font-semibold ${selected ? "text-accent-ink" : labelTone}`}>{label}</span>}
+        <span className={`tnum flex shrink-0 items-center gap-1 text-[15px] font-bold ${selected ? "text-accent-ink" : "text-accent"}`}>
+          {move === "up" && <ArrowUp size={12} strokeWidth={2.5} className={selected ? "text-accent-ink" : "text-accent"} aria-hidden />}
           {move === "down" && <ArrowDown size={12} strokeWidth={2.5} className="text-no" aria-hidden />}
-          {boost > 1 && format === "x" && <span className="flex items-center gap-0.5 text-[11px] font-semibold text-muted line-through decoration-muted/70"><Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />{fmtX(multiplier(price))}</span>}
+          {boost > 1 && format === "x" && <span className={`flex items-center gap-0.5 text-[11px] font-semibold ${selected ? "text-accent-ink/70" : "text-muted"} line-through decoration-current/70`}><Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />{fmtX(multiplier(price))}</span>}
           {boost > 1 && format === "pct" && <Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />}
           <span className={boost > 1 && !selected ? "text-gold" : undefined}>{format === "pct" ? pct(price) : fmtX(x)}</span>
         </span>
@@ -113,11 +113,13 @@ function BlockStats({ ms }: { ms: MarketT[] }) {
 }
 
 /** A question with three or more options reads as a list: the full option name, its chance, then the odds button. */
-function OptionRows({ ms, acct }: { ms: MarketT[]; acct: Acct }) {
+function OptionRows({ ms, acct, limit = 99 }: { ms: MarketT[]; acct: Acct; limit?: number }) {
   const sorted = [...ms].sort((x, y) => yesPrice(y, acct(y)) - yesPrice(x, acct(x)));
+  const extra = sorted.length - limit;
   return (
+    <>
     <ul className="divide-y divide-line overflow-hidden rounded-lg bg-sunk/60">
-      {sorted.map((m) => {
+      {sorted.slice(0, limit).map((m) => {
         const p = yesPrice(m, acct(m));
         return (
           <li key={m.id} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_96px] items-center gap-3 py-1 pl-3 pr-1">
@@ -129,10 +131,12 @@ function OptionRows({ ms, acct }: { ms: MarketT[]; acct: Acct }) {
         );
       })}
     </ul>
+    {extra > 0 && <Link to={`/q/${sorted[0].id}`} className="mt-2 inline-block text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-accent">+{extra} more option{extra === 1 ? "" : "s"}</Link>}
+    </>
   );
 }
 
-function QuestionBlock({ b, acct, cols }: { b: Block; acct: Acct; cols: 2 | 3 }) {
+function QuestionBlock({ b, acct, cols, limit }: { b: Block; acct: Acct; cols: 2 | 3; limit?: number }) {
   const first = b.ms[0];
   const grid = cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2";
   return (
@@ -145,7 +149,7 @@ function QuestionBlock({ b, acct, cols }: { b: Block; acct: Acct; cols: 2 | 3 })
           <span className="tnum inline-flex items-center gap-1 text-[11px] font-semibold text-muted"><Clock size={11} strokeWidth={2} aria-hidden />{marketMeta(first)}</span>
         </span>
       </div>
-      {b.ms.length > 2 ? <OptionRows ms={b.ms} acct={acct} /> : b.ms.length === 2 ? (
+      {b.ms.length > 2 ? <OptionRows ms={b.ms} acct={acct} limit={limit} /> : b.ms.length === 2 ? (
         <div className={`grid gap-2 ${grid}`}>
           {[...b.ms].sort((x, y) => yesPrice(y, acct(y)) - yesPrice(x, acct(x))).map((m) =>
             m.resolution ? <div key={m.id} className="flex h-10 items-center justify-between rounded-lg bg-sunk px-3 text-[13px]"><span className="truncate text-ink-2">{m.option_label}</span><Outcome m={m} /></div>
@@ -162,7 +166,7 @@ function QuestionBlock({ b, acct, cols }: { b: Block; acct: Acct; cols: 2 | 3 })
 }
 
 /** Markets of a story as bettable questions; questions already settled fold into one "Settled" line. */
-export function StoryMarkets({ markets, acct, max = 3, cols = 3 }: { markets: MarketT[]; acct: Acct; max?: number; cols?: 2 | 3 }) {
+export function StoryMarkets({ markets, acct, max = 3, cols = 3, limit }: { markets: MarketT[]; acct: Acct; max?: number; cols?: 2 | 3; limit?: number }) {
   const groups = new Map<string, MarketT[]>();
   const singles: MarketT[] = [];
   for (const m of markets) {
@@ -181,7 +185,7 @@ export function StoryMarkets({ markets, acct, max = 3, cols = 3 }: { markets: Ma
   const shown = live.slice(0, max);
   return (
     <div className="space-y-4">
-      {shown.map((b) => <QuestionBlock key={b.key} b={b} acct={acct} cols={cols} />)}
+      {shown.map((b) => <QuestionBlock key={b.key} b={b} acct={acct} cols={cols} limit={limit} />)}
       {live.length > max && <Link to={`/story/${markets[0].story_id}`} className="inline-block text-xs font-semibold text-ink-2 transition-colors duration-150 hover:text-accent">+{live.length - max} more on this story</Link>}
       {settled.length > 0 && (
         <div>
@@ -241,6 +245,24 @@ export function EventRow({ s, markets, acct }: { s: StoryT; markets: MarketT[]; 
         <Link to={`/story/${s.id}`} className="mt-1.5 line-clamp-3 text-[15px] font-bold leading-snug transition-colors duration-150 hover:text-accent">{s.title}</Link>
       </div>
       {markets.length > 0 && <div className="sm:col-span-2 xl:col-span-1"><StoryMarkets markets={markets} acct={acct} max={1} /></div>}
+    </article>
+  );
+}
+
+/** A story as a grid card: thumbnail and headline on top, its lead question and odds pinned to the bottom. */
+export function QuestionCard({ s, markets, acct }: { s: StoryT; markets: MarketT[]; acct: Acct }) {
+  return (
+    <article className="flex min-w-0 flex-col gap-4 rounded-xl bg-panel p-4 ring-1 ring-line transition-shadow duration-150 hover:shadow-[var(--shadow-float)]">
+      <div className="grid grid-cols-[48px_minmax(0,1fr)] items-start gap-3">
+        <Link to={`/story/${s.id}`} className="overflow-hidden rounded-lg" tabIndex={-1} aria-hidden>
+          <StoryImage src={s.image_url} category={s.category} className="aspect-square w-12" />
+        </Link>
+        <div className="min-w-0">
+          <Byline s={s} />
+          <Link to={`/story/${s.id}`} className="mt-1 line-clamp-2 text-[14px] font-bold leading-snug transition-colors duration-150 hover:text-accent">{s.title}</Link>
+        </div>
+      </div>
+      {markets.length > 0 && <div className="mt-auto"><StoryMarkets markets={markets} acct={acct} max={1} cols={2} limit={3} /></div>}
     </article>
   );
 }
