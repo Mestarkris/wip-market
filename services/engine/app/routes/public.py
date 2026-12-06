@@ -1,7 +1,7 @@
 """Stories, markets, sources and disputes: what anyone can read."""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, exists, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import resolver
@@ -23,7 +23,9 @@ def health():
 @router.get("/stories")
 def list_stories(category: str | None = None, limit: int = 50, with_markets_only: bool = False,
                  db: Session = Depends(get_db)):
-    q = (select(Story).where(Story.status == "active").order_by(desc(Story.updated_at)).limit(min(limit, 200))
+    # stories you can still bet on come first, so a burst of fresh headlines never pushes them out of the list
+    bettable = exists().where(Market.story_id == Story.id, Market.status.in_(("live", "approved", "locked")))
+    q = (select(Story).where(Story.status == "active").order_by(desc(bettable), desc(Story.updated_at)).limit(min(limit, 200))
          .options(selectinload(Story.articles), selectinload(Story.first_source),   # avoid one query per story
                   selectinload(Story.markets).selectinload(Market.claim_source),
                   selectinload(Story.markets).selectinload(Market.resolution)))

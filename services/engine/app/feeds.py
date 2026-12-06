@@ -17,6 +17,13 @@ FEEDS: dict[str, list[str]] = {
         "https://www.cnbc.com/id/10000664/device/rss/rss.html",
         "https://feeds.marketwatch.com/marketwatch/topstories/",
     ],
+    "business": [
+        "https://www.cnbc.com/id/10001147/device/rss/rss.html",
+        "https://fortune.com/feed/",
+        "https://www.ft.com/companies?format=rss",
+        "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness",
+        "https://feeds.npr.org/1006/rss.xml",
+    ],
     "tech": [
         "https://techcrunch.com/feed/",
         "https://www.theverge.com/rss/index.xml",

@@ -17,12 +17,14 @@ import logging
 import math
 import re
 import threading
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import prices, signals as S
+from . import prices
+from . import signals as S
 from .db import Market, Story, StoryEvent, utcnow
 from .rules import short_name
 
@@ -32,6 +34,7 @@ VERSION = "house@v2"
 FRESH_HOURS = 36          # stories touched this recently get house questions
 MAX_STORIES = 60          # at most this many stories with open house questions at once
 PER_CYCLE = 12            # lookups are slow-ish free APIs, so open a few stories per news cycle
+MIN_PER_CATEGORY = 6      # every section of the news keeps this many open stories, even when the cap is full
 MIN_READERS = 400         # a Wikipedia page needs this many daily readers to be worth a question
 _lock = threading.Lock()           # the worker and the admin 'run now' button must not open the same story twice
 _tried: dict[int, datetime] = {}   # story id -> updated_at when we last found nothing to ask
@@ -298,18 +301,20 @@ def ensure_questions(db: Session, now: datetime | None = None) -> int:
 def _ensure(db: Session, now: datetime) -> int:
     open_ids = set(db.scalars(select(Market.story_id).where(Market.origin == ORIGIN, Market.status == "live",
                                                             Market.prompt_version == VERSION, Market.close_time > now)).all())
-    room = min(PER_CYCLE, MAX_STORIES - len(open_ids))
-    if room <= 0:
-        return 0
+    per_cat = Counter(db.scalars(select(Story.category).where(Story.id.in_(open_ids))).all()) if open_ids else Counter()
+    room = MAX_STORIES - len(open_ids)
     stories = db.scalars(select(Story).where(Story.status == "active", Story.is_demo.is_(False),
                                              Story.updated_at >= now - timedelta(hours=FRESH_HOURS))
                          .order_by(Story.updated_at.desc()).options(selectinload(Story.articles))).all()
+    # the least-covered sections go first (newest first within one), so a busy section never starves a quiet one
+    stories = sorted(stories, key=lambda s: per_cat[s.category])
     opened = 0
     rivals: dict[str, tuple[str, dict]] = {}     # a duel pairs subjects from the same section of the news
     for s in stories:
-        if opened >= room:
+        if opened >= PER_CYCLE:
             break
-        if s.id in open_ids or not s.articles or _tried.get(s.id) == s.updated_at:
+        short = per_cat[s.category] < MIN_PER_CATEGORY
+        if (room <= 0 and not short) or s.id in open_ids or not s.articles or _tried.get(s.id) == s.updated_at:
             continue
         ms, sub = open_for(s, rivals.get(s.category))
         if sub:
@@ -318,6 +323,9 @@ def _ensure(db: Session, now: datetime) -> int:
             _tried[s.id] = s.updated_at
             continue
         db.add_all(ms)
+        per_cat[s.category] += 1
+        if not short:
+            room -= 1
         groups = {m.group_title for m in ms}
         db.add(StoryEvent(story_id=s.id, kind="opened", text=f"{len(groups)} question{'s' if len(groups) > 1 else ''} opened"))
         opened += 1
