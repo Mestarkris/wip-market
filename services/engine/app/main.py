@@ -549,13 +549,3 @@ def flash(db: Session = Depends(get_db)):
     return {"open": [market_out(m) for m in extras.flash_open(db)],
             "recent": [market_out(m) for m in extras.flash_recent(db)]}
 
-
-# ---------- embeds ----------
-@app.get("/embed/story/{story_id}")
-def embed_story(story_id: int, db: Session = Depends(get_db)):
-    s = db.get(Story, story_id)
-    if not s:
-        raise HTTPException(404, "story not found")
-    out = story_out(s)
-    out["markets"] = [m for m in out["markets"] if m["status"] == "live"][:6]
-    return out

@@ -1,7 +1,6 @@
-import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, CircleCheck, CircleDot, Code2, ExternalLink, FileText, Flag, Scale, Unlock, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CircleCheck, CircleDot, ExternalLink, FileText, Flag, Scale, Unlock, type LucideIcon } from "lucide-react";
 import { api } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
 import { clock, outlet } from "../lib/format";
@@ -13,22 +12,6 @@ const ICON: Record<string, LucideIcon> = {
   article: FileText, stage: CircleDot, market: CircleDot, proposed: Scale, resolved: CircleCheck, unlocked: Unlock, disputed: Flag,
 };
 const STAGES = ["RUMOUR", "CONFIRMED", "DEVELOPING", "RESOLVED"];
-
-/** Copies two lines that put this story's live odds inside any article or newsletter page. */
-function EmbedButton({ id }: { id: number }) {
-  const [done, setDone] = useState(false);
-  const base = `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}`;
-  const code = `<div data-wip-story="${id}"></div>\n<script async src="${base}/embed.js"></script>`;
-  async function copy() {
-    try { await navigator.clipboard.writeText(code); setDone(true); setTimeout(() => setDone(false), 2000); } catch { window.prompt("Copy this code", code); }
-  }
-  return (
-    <button onClick={copy} className="press inline-flex h-9 items-center gap-2 rounded-lg bg-panel-2 px-3 text-[13px] font-semibold text-ink-2 hover:bg-panel-3 hover:text-ink">
-      {done ? <Check size={15} strokeWidth={2} className="text-accent" aria-hidden /> : <Code2 size={15} strokeWidth={2} aria-hidden />}
-      {done ? "Embed code copied" : "Embed these odds"}
-    </button>
-  );
-}
 
 export function Story() {
   const id = Number(useParams().id);
@@ -64,10 +47,7 @@ export function Story() {
         </ol>
 
         <section className="mt-10">
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            <h2 className="font-bold">Questions on this story</h2>
-            {open.length > 0 && <span className="ml-auto"><EmbedButton id={s.id} /></span>}
-          </div>
+          <h2 className="mb-3 font-bold">Questions on this story</h2>
           {open.length > 0 && <div className="mb-4 rounded-xl bg-panel p-5"><StoryMarkets markets={open} acct={acct} max={20} /></div>}
           {rest.length > 0 && <div className="space-y-2">{rest.map((m) => <MarketRow key={m.id} m={m} acct={acct(m)} />)}</div>}
           {s.markets.length === 0 && <p className="text-ink-2">Questions open shortly after a story arrives, built from the people, teams, companies or coins in it. If none can be settled from public data, this story stays news only</p>}

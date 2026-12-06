@@ -87,7 +87,6 @@ export const api = {
   cashout: (id: number, value: number, signature: string) =>
     req<ComboT>(`/combos/${id}/cashout`, { method: "POST", body: JSON.stringify({ value, signature }) }),
   flash: () => req<{ open: MarketT[]; recent: MarketT[] }>("/flash"),
-  embedStory: (id: number) => req<StoryT>(`/embed/story/${id}`),
   dispute: (id: number, reason: string) => req(`/markets/${id}/dispute`, { method: "POST", body: JSON.stringify({ reason }) }),
   admin: {
     drafts: (t: string) => req<MarketT[]>("/admin/drafts", {}, t),

@@ -44,7 +44,6 @@ Depth comes from surface steps, not borders. One floating shadow, `--shadow-floa
   turn (650, 950, 1250ms), then the picks join the slip. Reduced motion lands at once.
 - **Flash board**: one panel-2 card per coin with a display ticker, strike, mm:ss to the betting cut-off and a
   thin green bar draining to the deadline.
-- **Embed**: the same panel and tiles at 560px max, in an iframe sized by `postMessage`.
 - **Illustrations** (`src/components/Art.tsx`): authored SVG scenes per category on a slate plate (lectern and ballot, coin stack, bar chart and note, chip, towers and briefcase, clapperboard and star, goal and ball, front page), a blank ticket for empty states, a gold coin stack for wins.
 
 ## Motion

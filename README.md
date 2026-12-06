@@ -50,8 +50,6 @@ designs, AMMs, resolution and oracles, tools for creating markets). Devnet only,
 - **Cash out:** sell an open bet back to the house before its events start, at today's odds less the 5% edge.
   The wallet signs the amount (a free message signature, nothing sent), and the keeper pays it.
 - **Win share card:** a won or cashed-out bet makes a 1200x630 image (amount, odds, picks) to share or post on X.
-- **Embed:** "Embed these odds" on a story copies two lines (`<div data-wip-story="ID">` plus `embed.js`) that
-  put the story's live odds inside any article; a tap opens WIP MARKET with that pick on the slip.
 - **News pulse:** a strip of open questions and their leading odds runs along the top of the feed.
 - **Dashboard:** wallet balance, money in play, winnings, net result, a P&L chart and every combo with its
   on-chain stake and payout transactions.
