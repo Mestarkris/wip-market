@@ -53,6 +53,18 @@ def spot_usd(coin_id: str, max_age: float = 120) -> float | None:
         return None
 
 
+def spot_after(coin_id: str, t) -> float | None:
+    """Spot price fetched at or after t (a naive UTC datetime), so a cached price from before a deadline never settles it."""
+    from datetime import timezone
+    ts = t.replace(tzinfo=timezone.utc).timestamp()
+    if time.time() < ts:
+        return None
+    hit = _cache.get(coin_id)
+    if hit and hit[0] >= ts:
+        return hit[1]
+    return spot_usd(coin_id, max_age=0)
+
+
 def nice_threshold(price: float, move: float = 0.05) -> float:
     """A round number about `move` above the current price (e.g. 97,312 -> 102,000)."""
     target = price * (1 + move)

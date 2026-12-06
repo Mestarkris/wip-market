@@ -69,3 +69,8 @@ COMBO_MAX_PAYOUT = float(os.getenv("COMBO_MAX_PAYOUT", "250"))
 COMBO_MAX_ODDS = float(os.getenv("COMBO_MAX_ODDS", "100"))
 COMBO_HOUSE_LIMIT = float(os.getenv("COMBO_HOUSE_LIMIT", "2000"))  # total payout the house will owe at once
 COMBO_QUOTE_SECS = int(os.getenv("COMBO_QUOTE_SECS", "120"))
+
+# ---- Telegram channel bot (free: make a bot with @BotFather, add it to a channel as admin) ----
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")      # e.g. @wipmarket or -100123...
+WEB_URL = os.getenv("WEB_URL", "https://mestarkris.github.io/wip-market").rstrip("/")

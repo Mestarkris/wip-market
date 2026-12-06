@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Clock, Database } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Database, Zap } from "lucide-react";
 import type { MarketT, StoryT } from "../lib/api";
 import { DEFAULT_STAKE, useSlip, type Side } from "../lib/slip";
 import { fmtX, multiplier } from "../lib/combo";
 import { clock, outlet, pct, timeLeft } from "../lib/format";
 import { isOpen, Outcome, yesPrice } from "./MarketCard";
 import { CategoryArt } from "./Art";
+import { useBoost } from "../lib/extras";
 
 /** A story photo from the outlet's feed, or the category's illustration when there is none or it fails to load. */
 export function StoryImage({ src, category, className = "" }: { src?: string; category: string; label?: string; className?: string }) {
@@ -47,7 +48,8 @@ export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side:
   const [err, setErr] = useState("");
   const selected = leg?.side === side;
   const tradable = isOpen(m) && (!!m.onchain_pubkey || m.house);
-  const x = multiplier(price);
+  const boost = useBoost()(m.id, side);
+  const x = multiplier(price) * boost;
   const move = useMove(price);
   function tap() {
     const question = m.option_label ? `${m.group_title}: ${m.option_label}` : m.question;
@@ -60,14 +62,15 @@ export function OddsChip({ m, side, label, price, compact }: { m: MarketT; side:
   return (
     <span className="relative min-w-0">
       <button onClick={tap} disabled={!tradable} aria-pressed={selected}
-        aria-label={`${label}, ${fmtX(x)}, ${pct(price)} chance. ${selected ? "Remove from" : "Add to"} slip`}
+        aria-label={`${label}, ${fmtX(x)}${boost > 1 ? ", boosted" : ""}, ${pct(price)} chance. ${selected ? "Remove from" : "Add to"} slip`}
         className={`press flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-10" : "h-12"} ${
           selected ? "bg-accent/15 shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "bg-panel-2 hover:bg-panel-3"} ${move === "up" ? "flash-up" : move === "down" ? "flash-down" : ""}`}>
         <span className={`truncate text-[13px] font-semibold ${selected ? "text-ink" : labelTone}`}>{label}</span>
         <span className={`tnum flex shrink-0 items-center gap-1 text-[15px] font-bold ${selected ? "text-accent" : "text-ink"}`}>
           {move === "up" && <ArrowUp size={12} strokeWidth={2.5} className="text-accent" aria-hidden />}
           {move === "down" && <ArrowDown size={12} strokeWidth={2.5} className="text-no" aria-hidden />}
-          {fmtX(x)}
+          {boost > 1 && <span className="flex items-center gap-0.5 text-[11px] font-semibold text-muted line-through decoration-muted/70"><Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />{fmtX(multiplier(price))}</span>}
+          <span className={boost > 1 && !selected ? "text-gold" : undefined}>{fmtX(x)}</span>
         </span>
       </button>
       {err && <span role="status" className="absolute left-0 top-full z-10 mt-1 w-64 rounded-lg bg-panel-3 px-3 py-2 text-xs font-semibold text-ink shadow-[var(--shadow-float)]">{err}</span>}

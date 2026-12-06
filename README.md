@@ -39,6 +39,22 @@ designs, AMMs, resolution and oracles, tools for creating markets). Devnet only,
   odds into one fixed-odds bet against the house wallet, paid in test USDC. The engine checks the stake
   transfer on-chain, settles the combo when its picks resolve, and the keeper pays winners automatically.
   No claim step: a win card with a short chime appears, and a public ticker lists recent wins (see D10).
+- **Question of the day, with an odds boost:** each day the engine features one house question closing within
+  36 hours; its favourite pays 25% more, and every wallet gets one free pick on it (no stake, signed with the
+  wallet). Correct calls earn 10 points; the Leaderboard ranks callers by points and streak.
+- **Lucky slip:** a Spin button rolls three reels of headlines and lands one pick from each of three stories on
+  the slip.
+- **Flash:** BTC, ETH and SOL higher or lower over the next 15 minutes, opened every quarter hour at the
+  CoinGecko spot price and settled from the first price fetched after the deadline (a tie is a push). Flash
+  results use a one-minute dispute window so payouts land within minutes.
+- **Cash out:** sell an open bet back to the house before its events start, at today's odds less the 5% edge.
+  The wallet signs the amount (a free message signature, nothing sent), and the keeper pays it.
+- **Win share card:** a won or cashed-out bet makes a 1200x630 image (amount, odds, picks) to share or post on X.
+- **Embed:** "Embed these odds" on a story copies two lines (`<div data-wip-story="ID">` plus `embed.js`) that
+  put the story's live odds inside any article; a tap opens WIP MARKET with that pick on the slip.
+- **Telegram channel bot (optional, free):** set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_CHAT_ID`
+  and the engine posts each new house question, and the question of the day, with a link to bet.
+- **News pulse:** a strip of open questions and their leading odds runs along the top of the feed.
 - **Dashboard:** wallet balance, money in play, winnings, net result, a P&L chart and every combo with its
   on-chain stake and payout transactions.
 - **Optimistic resolution:** price markets settle themselves from CoinGecko; other markets are proposed by the

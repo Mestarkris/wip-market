@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from .config import (COMBO_EDGE, COMBO_HOUSE_LIMIT, COMBO_MAX_ODDS, COMBO_MAX_PAYOUT, COMBO_QUOTE_SECS, KEEPER_PUBKEY,
                      SOLANA_RPC_URL, USDC_DECIMALS, USDC_MINT)
 from .db import Combo, ComboLeg, Market, utcnow
+from .extras import boost_for
 
 log = logging.getLogger("wip.combos")
 MIN_LEGS, MAX_LEGS = 1, 8
@@ -70,7 +71,7 @@ def quote(db: Session, wallet: str, stake: float, legs: list[tuple[int, str]]) -
             raise ComboError("One pick per story: picks on the same story move together")
         stories.add(m.story_id)
         price = side_price(m, side)
-        rows.append((m, side, price, round(1 / price, 4)))
+        rows.append((m, side, price, round(1 / price * boost_for(db, m.id, side), 4)))
     odds = combined_odds([r[3] for r in rows])
     if odds < MIN_ODDS:
         raise ComboError("This pick is too likely to pay more than the stake. Add another pick or choose the other side")

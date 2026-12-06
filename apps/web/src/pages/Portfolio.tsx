@@ -1,6 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useWallet as useAdapterWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, HandCoins, Share2 } from "lucide-react";
+import { signText } from "../lib/extras";
+import { shareWin } from "../lib/shareCard";
 import { Link } from "react-router-dom";
 import { api, type ComboT } from "../lib/api";
 import { useBalances, useOnchainMarkets, useWallet } from "../lib/hooks";
@@ -54,13 +58,47 @@ function PnlChart({ combos }: { combos: ComboT[] }) {
 }
 
 const RESULT: Record<ComboT["result"], [string, string]> = {
-  pending: ["In play", "text-accent"], won: ["Won", "text-gold"], lost: ["Lost", "text-no"], void: ["Refunded", "text-ink-2"], refund: ["Refunded", "text-ink-2"],
+  pending: ["In play", "text-accent"], won: ["Won", "text-gold"], cashout: ["Cashed out", "text-gold"], lost: ["Lost", "text-no"], void: ["Refunded", "text-ink-2"], refund: ["Refunded", "text-ink-2"],
 };
 const LEG_DOT: Record<string, string> = { won: "bg-gold", lost: "bg-no", void: "bg-muted", pending: "bg-line-strong" };
 
+/** Sell an open bet back to the house: shows today's value, asks the wallet to sign the amount, then the house pays it. */
+function CashOut({ c }: { c: ComboT }) {
+  const qc = useQueryClient();
+  const { signMessage } = useAdapterWallet();
+  const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
+  const [err, setErr] = useState("");
+  const quote = useQuery({ queryKey: ["cashout", c.id], queryFn: () => api.cashoutQuote(c.id), refetchInterval: 15_000 });
+  const q = quote.data;
+  if (!q) return null;
+  if (!q.value) return <span className="text-xs font-semibold text-muted">{q.reason}</span>;
+  async function go() {
+    if (state === "idle") return setState("confirm");
+    setState("busy"); setErr("");
+    try {
+      const fresh = await api.cashoutQuote(c.id);
+      if (!fresh.value || !fresh.message) throw new Error(fresh.reason || "Cash out is not available");
+      const sig = await signText(signMessage, fresh.message);
+      await api.cashout(c.id, fresh.value, sig);
+      qc.invalidateQueries({ queryKey: ["combos"] });
+    } catch (e) { setErr((e as Error).message); setState("idle"); }
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <button onClick={go} disabled={state === "busy"} className={`press inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-bold disabled:opacity-60 ${
+        state === "confirm" ? "bg-accent text-accent-ink hover:bg-accent-hover" : "bg-panel-2 text-ink hover:bg-panel-3"}`}>
+        <HandCoins size={15} strokeWidth={2} aria-hidden />
+        <span className="tnum">{state === "busy" ? "Cashing out" : state === "confirm" ? `Confirm ${usd(q.value)}` : `Cash out ${usd(q.value)}`}</span>
+      </button>
+      {state === "confirm" && <button onClick={() => setState("idle")} className="text-xs font-semibold text-muted hover:text-ink">Keep the bet</button>}
+      {err && <span role="alert" className="text-xs font-semibold text-no">{err}</span>}
+    </span>
+  );
+}
+
 function ComboRow({ c }: { c: ComboT }) {
   const [text, color] = RESULT[c.result];
-  const paying = (c.result === "won" || c.result === "void" || c.result === "refund") && c.status !== "paid";
+  const paying = (c.result === "won" || c.result === "void" || c.result === "refund" || c.result === "cashout") && c.status !== "paid";
   return (
     <li className="px-5 py-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -87,6 +125,16 @@ function ComboRow({ c }: { c: ComboT }) {
         {c.payout_sig && <a href={explorerTx(c.payout_sig)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-gold hover:text-ink">payout tx <ExternalLink size={12} strokeWidth={1.5} aria-hidden /></a>}
         {paying && <span className="text-accent">payout on its way</span>}
       </p>
+      {(c.status === "open" || c.result === "won" || c.result === "cashout") && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {c.status === "open" && <CashOut c={c} />}
+          {(c.result === "won" || c.result === "cashout") && (
+            <button onClick={() => shareWin(c)} className="press inline-flex h-9 items-center gap-2 rounded-lg bg-panel-2 px-3 text-[13px] font-bold text-ink hover:bg-panel-3">
+              <Share2 size={15} strokeWidth={2} className="text-gold" aria-hidden />Share card
+            </button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -113,7 +161,7 @@ export function Portfolio() {
   const list = combos.data ?? [];
   const open = list.filter((c) => c.result === "pending");
   const settled = list.filter(isSettled);
-  const won = settled.filter((c) => c.result === "won");
+  const won = settled.filter((c) => c.result === "won" || c.result === "cashout");
   const pnl = settled.reduce((s, c) => s + net(c), 0);
   const positions = rows.reduce((s, r) => s + r.value, 0);
 
@@ -138,6 +186,7 @@ export function Portfolio() {
             <li>Your stake goes to the house wallet with a memo naming the combo, and the engine checks it on-chain</li>
             <li>Odds lock when you place. A combo multiplies every pick, less a 5% house margin</li>
             <li>When your picks settle your way, the house sends the payout to this wallet. Nothing to claim</li>
+            <li>Before a pick's event starts you can cash out at today's odds, less the same 5%. You sign the amount; no fee to send</li>
           </ol>
         </Card>
       </div>

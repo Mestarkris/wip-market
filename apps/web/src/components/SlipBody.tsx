@@ -12,6 +12,7 @@ import { USDC_MINT } from "../lib/config";
 import { pct, usd } from "../lib/format";
 import { Feedback } from "./TradePanel";
 import { TicketArt } from "./Art";
+import { useBoost } from "../lib/extras";
 
 const PRESETS = [5, 10, 25, 50];
 const MAX_PAYOUT = 250;
@@ -73,12 +74,15 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
   const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);
 
+  const boostOf = useBoost();
   const rows = legs.map((l) => {
     const a = onchain.data?.get(l.marketPda);
     const st = a ? marketState(a) : null;
     const yes = st ? st.yesPrice : l.price;
-    const price = yes == null ? null : l.side === "yes" ? yes : 1 - yes;
-    return { l, price, quote: a && st && !st.resolved ? quoteBuy(a, l.side, l.usdc || 0) : null };
+    const raw = yes == null ? null : l.side === "yes" ? yes : 1 - yes;
+    // a boosted pick quotes as if its price were lower by the boost, so the slip shows the odds the engine will lock
+    const price = raw == null ? null : raw / boostOf(l.marketId, l.side);
+    return { l, price, raw, quote: a && st && !st.resolved ? quoteBuy(a, l.side, l.usdc || 0) : null };
   });
   // pm-AMM trades are only possible when every pick has an on-chain market; house questions always go as a bet
   const chainOnly = legs.length > 0 && legs.every((l) => l.marketPda);
@@ -91,7 +95,7 @@ export function SlipBody({ onClose }: { onClose?: () => void }) {
   const tooSafe = odds < MIN_ODDS;
   const singlesStake = legs.reduce((s, l) => s + (l.usdc || 0), 0);
   const singlesPayout = rows.reduce((s, r) => s + (r.quote?.payoutIfWin ?? 0), 0);
-  const allWin = prices.reduce((p, x) => p * x, 1);
+  const allWin = rows.reduce((p, r) => p * (r.raw ?? 0.5), 1);
   const stake = combo ? comboStake : singlesStake;
   const cash = balances.data?.get(USDC_MINT) ?? 0;
   const short = !!wallet && balances.isSuccess && stake > cash;

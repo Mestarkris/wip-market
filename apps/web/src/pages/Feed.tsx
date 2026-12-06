@@ -10,6 +10,7 @@ import { EventRow, LeadStory, NewsRow } from "../components/NewsCard";
 import { CATEGORIES } from "../lib/categories";
 import { SlipBody } from "../components/SlipBody";
 import { WinsTicker } from "../components/Wins";
+import { DailyCard, FlashBoard, LuckySpin, Pulse } from "../components/Casino";
 import { Empty, Skeleton } from "../components/ui";
 
 
@@ -103,6 +104,7 @@ export function Feed() {
     .sort((a, b) => +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 4);
   const news = all.filter((s) => inCat(s) && !s.is_demo && marketsOf(s).length === 0)
     .sort((a, b) => b.outlets.length - a.outlets.length || +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 12);
+  const byId = useMemo(() => new Map(all.flatMap((s) => s.markets).map((m) => [m.id, m])), [all]);
   const catCount = (c: string) => all.filter((s) => c === "all" || s.category === c).flatMap((s) => s.markets).filter(isOpen).length;
 
   return (
@@ -113,9 +115,17 @@ export function Feed() {
           <Empty title="The news engine is not answering">It may be restarting. This page tries again every 30 seconds</Empty>
         ) : (
           <div className="space-y-6">
+            <Pulse stories={all.filter(inCat)} />
             {lead ? <div className="rise"><LeadStory s={lead} markets={marketsOf(lead)} acct={acct} /></div>
               : <Empty title="No open questions in this category">Questions open within minutes of a story arriving. The latest reports are below</Empty>}
+            {cat === "all" && (
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+                <DailyCard markets={byId} />
+                <LuckySpin stories={all} />
+              </div>
+            )}
             <WinsTicker />
+            {(cat === "all" || cat === "crypto") && <FlashBoard />}
             {groups.map(([c, ss]) => <Group key={c} cat={c} stories={ss.slice(0, perGroup)} acct={acct} marketsOf={marketsOf} />)}
             {hidden > 0 && (
               <button onClick={() => setMore(true)} className="press h-11 w-full rounded-xl bg-panel text-sm font-semibold text-ink-2 hover:bg-panel-2 hover:text-ink">

@@ -4,7 +4,7 @@ Money, positions and prices live on-chain in pm-AMM; this DB links news to those
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import (Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine)
+from sqlalchemy import (Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from .config import DATABASE_URL
@@ -178,6 +178,34 @@ class ComboLeg(Base):
     result: Mapped[str] = mapped_column(String(8), default="pending")   # pending|won|lost|void
     combo: Mapped[Combo] = relationship(back_populates="legs")
     market: Mapped[Market] = relationship()
+
+
+class DailyFeature(Base):
+    """Today's featured question: its favourite option carries the odds boost, and anyone can make a free pick on it."""
+    __tablename__ = "daily_features"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)          # YYYY-MM-DD (UTC)
+    market_id: Mapped[int] = mapped_column(ForeignKey("markets.id"))        # the boosted option
+    boost: Mapped[float] = mapped_column(Float, default=1.25)
+    market: Mapped[Market] = relationship()
+
+
+class FreePick(Base):
+    """One free pick per wallet per day on the featured question. Points only, no money."""
+    __tablename__ = "free_picks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    wallet: Mapped[str] = mapped_column(String(64), index=True)
+    day: Mapped[str] = mapped_column(String(10))
+    market_id: Mapped[int] = mapped_column(ForeignKey("markets.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    market: Mapped[Market] = relationship()
+    __table_args__ = (UniqueConstraint("wallet", "day"),)
+
+
+class BotPost(Base):
+    """Questions already posted to the Telegram channel."""
+    __tablename__ = "bot_posts"
+    key: Mapped[str] = mapped_column(String(400), primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})

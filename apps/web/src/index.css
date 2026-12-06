@@ -110,3 +110,12 @@ input[type="number"] { -moz-appearance: textfield; }
 .confetti span { position: absolute; top: 0; width: 6px; height: 10px; border-radius: 1px; opacity: 0;
   animation: confetti-fall 1.2s cubic-bezier(.2,.6,.4,1) both; }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+
+/* news pulse: a slow, continuous strip; hover or focus holds it still */
+@keyframes pulse-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.pulse-track { animation: pulse-scroll 80s linear infinite; }
+.pulse:hover .pulse-track, .pulse:focus-within .pulse-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .pulse-track { animation: none; }
+  .pulse > div { overflow-x: auto; }
+}

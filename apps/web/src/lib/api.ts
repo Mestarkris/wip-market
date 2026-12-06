@@ -31,11 +31,22 @@ export type ComboLegT = {
 };
 export type ComboT = {
   id: number; wallet: string; stake: number; odds: number; potential_payout: number; payout: number | null;
-  status: "quoted" | "open" | "settled" | "paying" | "paid" | "expired"; result: "pending" | "won" | "lost" | "void" | "refund";
+  status: "quoted" | "open" | "settled" | "paying" | "paid" | "expired"; result: "pending" | "won" | "lost" | "void" | "refund" | "cashout";
   expires_at: string; deposit_sig: string | null; payout_sig: string | null; created_at: string; settled_at: string | null;
   paid_at: string | null; memo: string; legs: ComboLegT[];
 };
 export type ComboConfigT = { house: string; mint: string; edge: number; max_payout: number; max_odds: number; min_legs: number; max_legs: number; quote_secs: number };
+export type DailyOptionT = { market_id: number; label: string; price: number; odds: number; base_odds: number; status: string; result: string };
+export type DailyT = {
+  day: string; boost: number; boosted_market_id: number; group_title: string; close_time: string; rules_text: string; status: string;
+  story: { id: number; title: string; category: string; image_url: string }; options: DailyOptionT[];
+};
+export type PlayerStatsT = {
+  points: number; won: number; lost: number; streak: number; today_market_id: number | null;
+  history: { day: string; market_id: number; label: string; question: string; result: string }[];
+};
+export type PlayerT = { wallet: string; points: number; won: number; lost: number; streak: number };
+export type CashoutT = { value: number | null; reason: string; message: string | null };
 export type WinT = { id: number; wallet: string; payout: number; odds: number; legs: number; paid_at: string; payout_sig: string };
 
 async function req<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
@@ -66,6 +77,17 @@ export const api = {
     mine: (wallet: string) => req<ComboT[]>(`/combos?wallet=${wallet}`),
     wins: () => req<WinT[]>("/wins"),
   },
+  daily: () => req<DailyT | null>("/daily"),
+  dailyMessage: (marketId: number) => req<{ message: string }>(`/daily/message?market_id=${marketId}`),
+  dailyPick: (wallet: string, marketId: number, signature: string) =>
+    req<PlayerStatsT>("/daily/pick", { method: "POST", body: JSON.stringify({ wallet, market_id: marketId, signature }) }),
+  dailyMe: (wallet: string) => req<PlayerStatsT>(`/daily/me?wallet=${wallet}`),
+  players: () => req<PlayerT[]>("/players"),
+  cashoutQuote: (id: number) => req<CashoutT>(`/combos/${id}/cashout`),
+  cashout: (id: number, value: number, signature: string) =>
+    req<ComboT>(`/combos/${id}/cashout`, { method: "POST", body: JSON.stringify({ value, signature }) }),
+  flash: () => req<{ open: MarketT[]; recent: MarketT[] }>("/flash"),
+  embedStory: (id: number) => req<StoryT>(`/embed/story/${id}`),
   dispute: (id: number, reason: string) => req(`/markets/${id}/dispute`, { method: "POST", body: JSON.stringify({ reason }) }),
   admin: {
     drafts: (t: string) => req<MarketT[]>("/admin/drafts", {}, t),

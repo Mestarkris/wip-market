@@ -15,6 +15,8 @@ import { Market } from "./pages/Market";
 import { Portfolio } from "./pages/Portfolio";
 import { Sources } from "./pages/Sources";
 import { Admin } from "./pages/Admin";
+import { Leaders } from "./pages/Leaders";
+import { Embed } from "./pages/Embed";
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: 1 } } });
 
@@ -27,6 +29,7 @@ function App() {
           <QueryClientProvider client={qc}>
             <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
               <Routes>
+                <Route path="embed/:id" element={<Embed />} />
                 <Route element={<Layout />}>
                   <Route index element={<Feed />} />
                   <Route path="story/:id" element={<Story />} />
@@ -34,6 +37,7 @@ function App() {
                   <Route path="portfolio" element={<Portfolio />} />
                   <Route path="sources" element={<Sources />} />
                   <Route path="admin" element={<Admin />} />
+                  <Route path="leaders" element={<Leaders />} />
                 </Route>
               </Routes>
             </BrowserRouter>

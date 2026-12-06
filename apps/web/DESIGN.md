@@ -14,7 +14,7 @@ A sportsbook for the news, at night. The screen is quiet blue-slate so the odds 
 | `line` / `line-strong` | ink at 8% / 16% | Hairlines between rows |
 | `ink` / `ink-2` / `muted` | #eef4f8 / #a6b9c7 / #7f95a5 | Text roles: primary, secondary, meta |
 | `accent` | #2fe07a | Odds selection, place bet, open status, focus ring |
-| `gold` | #f5c451 | Money won only: win card, wins ticker, won stat. Also "Unconfirmed" stage |
+| `gold` | #f5c451 | Money won or extra money: win card, wins ticker, won stat, share card, boosted odds and streaks. Also "Unconfirmed" stage |
 | `no` | #ff6166 | No side, errors, losses |
 
 Depth comes from surface steps, not borders. One floating shadow, `--shadow-float`, for the sheet, win card and toasts.
@@ -36,6 +36,15 @@ Depth comes from surface steps, not borders. One floating shadow, `--shadow-floa
 - **Odds tile**: panel-2, label left, multiplier right in bold. Selected: green tint plus 1.5px inset green ring. Flashes green (shorter) or coral (longer) with an arrow for 1.2s when the price moves.
 - **Source tag**: sunk chip with a database icon naming the settling data (ESPN score, Yahoo close, CoinGecko, Wikipedia readers).
 - **Bet slip**: header with count badge, picks as panel-2 cards, perforated ticket edge, stake well, presets, display-type odds and payout, green place button and share button.
+- **Pulse strip**: sunk band with a live dot, open questions and their leading multiplier moving left at a slow
+  linear pace (80s a loop); pauses on hover or focus, scrolls by hand under reduced motion.
+- **Question of the day**: category-group header with a gold "Odds boost" chip; the boosted tile shows the old
+  multiplier struck through and the new one in gold; a free-pick row of pill buttons under a hairline.
+- **Lucky slip**: three sunk reels; on spin each cycles through real questions with a 1.5px blur and lands in
+  turn (650, 950, 1250ms), then the picks join the slip. Reduced motion lands at once.
+- **Flash board**: one panel-2 card per coin with a display ticker, strike, mm:ss to the betting cut-off and a
+  thin green bar draining to the deadline.
+- **Embed**: the same panel and tiles at 560px max, in an iframe sized by `postMessage`.
 - **Illustrations** (`src/components/Art.tsx`): authored SVG scenes per category on a slate plate (lectern and ballot, coin stack, bar chart and note, chip, towers and briefcase, clapperboard and star, goal and ball, front page), a blank ticket for empty states, a gold coin stack for wins.
 
 ## Motion
@@ -49,7 +58,7 @@ Depth comes from surface steps, not borders. One floating shadow, `--shadow-floa
 
 ## Rules
 
-- Green means "you can act" or "picked"; gold means "money you won". Never swap them.
+- Green means "you can act" or "picked"; gold means "money you won or extra money on offer". Never swap them.
 - No gradients on chrome; gradients live only inside illustrations and the banner photo fade.
 - Every question shows the data that settles it.
 - Copy: sentence case, no exclamation marks, no trailing periods on labels.

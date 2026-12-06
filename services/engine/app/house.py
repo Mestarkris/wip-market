@@ -385,6 +385,9 @@ def outcome(m: Market) -> tuple[str, str, list[str]] | None | str:
         top = max(counts, key=lambda p: (counts[p], p))
         text = ", ".join(f"{p} {v:,}" for p, v in counts.items())
         return ("yes" if pick == top else "no", f"Readers on {d:%-d %b}: {text}.", [S.wiki_url(p) for p in counts])
+    if kind == "flash":
+        from .extras import flash_outcome
+        return flash_outcome(m)
     if spec.startswith("outlets:"):       # v1 questions still open from before
         lo, hi = map(int, spec.removeprefix("outlets:").split("-"))
         n = len({a.outlet for a in m.story.articles if a.published_at <= m.close_time})
@@ -403,5 +406,13 @@ def propose_house(db: Session, m: Market) -> bool:
         return True
     side, why, evidence = res
     from .resolver import propose
-    propose(db, m, side, 0.99, evidence, why, "house-resolver")
-    return True
+    r = propose(db, m, side, 0.99, evidence, why, "house-resolver")
+    if m.template == "FLASH":
+        # price data leaves nothing to argue about: a one-minute window keeps 15-minute bets paying fast
+        quick = utcnow() + timedelta(seconds=60)
+        for mk in [m] + db.scalars(select(Market).where(Market.story_id == m.story_id, Market.group_title == m.group_title,
+                                                        Market.id != m.id)).all():
+            if mk.resolution and not mk.resolution.final:
+                mk.resolution.dispute_until = min(mk.resolution.dispute_until, quick)
+        db.commit()
+    return r is not None

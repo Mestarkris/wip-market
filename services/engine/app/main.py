@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
+from . import bot, extras
 from . import combos as C
 from . import resolver
 from .config import (ADMIN_TOKEN, COMBO_EDGE, COMBO_MAX_ODDS, COMBO_MAX_PAYOUT, COMBO_QUOTE_SECS, CORS_ORIGINS,
@@ -52,6 +53,12 @@ def _worker(stop: threading.Event):
                 if time.time() - last_news >= INGEST_INTERVAL_SECS:
                     run_news_cycle(db)
                     last_news = time.time()
+                for step in (lambda: extras.ensure_flash(db), lambda: extras.feature(db), lambda: bot.run(db)):
+                    try:
+                        step()
+                    except Exception:
+                        log.exception("extras step failed")
+                        db.rollback()
                 resolver.run_resolution_cycle(db)
         except Exception:
             log.exception("worker cycle failed")
@@ -464,3 +471,91 @@ def snapshots(body: list[SnapshotIn], db: Session = Depends(get_db)):
         m.last_yes_price = s.yes_price
     db.commit()
     return {"ok": True}
+
+
+# ---------- question of the day, free picks, players ----------
+@app.get("/daily")
+def daily(db: Session = Depends(get_db)):
+    return extras.daily_out(db, extras.feature(db))
+
+
+class FreePickIn(BaseModel):
+    wallet: str = Field(pattern=_PUBKEY)
+    market_id: int
+    signature: str = Field(min_length=40, max_length=200)
+
+
+@app.get("/daily/message")
+def daily_message(market_id: int, db: Session = Depends(get_db)):
+    row = extras.feature(db)
+    if not row:
+        raise HTTPException(404, "no question of the day")
+    return {"message": extras.pick_message(row.day, market_id)}
+
+
+@app.post("/daily/pick")
+def daily_pick(body: FreePickIn, db: Session = Depends(get_db)):
+    try:
+        extras.free_pick(db, body.wallet, body.market_id, body.signature)
+    except extras.ExtraError as e:
+        raise HTTPException(400, str(e))
+    return daily_me(body.wallet, db)
+
+
+@app.get("/daily/me")
+def daily_me(wallet: str = Query(pattern=_PUBKEY), db: Session = Depends(get_db)):
+    from .db import FreePick
+    picks = db.scalars(select(FreePick).where(FreePick.wallet == wallet)).all()
+    out = extras.player_stats(picks)
+    today = next((f for f in picks if f.day == extras.today()), None)
+    out["today_market_id"] = today.market_id if today else None
+    return out
+
+
+@app.get("/players")
+def players(db: Session = Depends(get_db)):
+    return extras.players(db)
+
+
+# ---------- cash out ----------
+@app.get("/combos/{combo_id}/cashout")
+def cashout_quote(combo_id: int, db: Session = Depends(get_db)):
+    c = db.get(Combo, combo_id)
+    if not c:
+        raise HTTPException(404, "combo not found")
+    value, why = extras.cashout_value(c)
+    return {"value": value, "reason": why, "message": extras.cashout_message(c.id, value) if value else None}
+
+
+class CashoutIn(BaseModel):
+    value: float = Field(gt=0)
+    signature: str = Field(min_length=40, max_length=200)
+
+
+@app.post("/combos/{combo_id}/cashout")
+def cashout(combo_id: int, body: CashoutIn, db: Session = Depends(get_db)):
+    c = db.get(Combo, combo_id)
+    if not c:
+        raise HTTPException(404, "combo not found")
+    try:
+        return C.combo_out(extras.cash_out(db, c, body.value, body.signature))
+    except extras.ExtraError as e:
+        raise HTTPException(400, str(e))
+
+
+# ---------- flash ----------
+@app.get("/flash")
+def flash(db: Session = Depends(get_db)):
+    return {"open": [market_out(m) for m in extras.flash_open(db)],
+            "recent": [market_out(m) for m in extras.flash_recent(db)]}
+
+
+# ---------- embeds and bots ----------
+@app.get("/embed/story/{story_id}")
+def embed_story(story_id: int, db: Session = Depends(get_db)):
+    s = db.get(Story, story_id)
+    if not s:
+        raise HTTPException(404, "story not found")
+    out = story_out(s)
+    out["markets"] = [m for m in out["markets"] if m["status"] == "live"][:6]
+    return out

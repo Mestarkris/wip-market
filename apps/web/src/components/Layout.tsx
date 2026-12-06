@@ -108,6 +108,7 @@ function Rail() {
         <p className="mb-2 mt-6 px-3 text-xs font-semibold text-muted">Your account</p>
         <ul className="space-y-1">
           <li><RailLink to="/portfolio" icon={Receipt} label="My bets" active={pathname === "/portfolio"} /></li>
+          <li><RailLink to="/leaders" icon={Trophy} label="Leaderboard" active={pathname === "/leaders"} /></li>
           <li><RailLink to="/sources" icon={Newspaper} label="Sources" active={pathname === "/sources"} /></li>
           <li><RailLink to="/admin" icon={Shield} label="Admin" active={pathname === "/admin"} /></li>
         </ul>
