@@ -7,11 +7,17 @@ the house quotes fixed odds, takes the stake in test USDC (same flow as combos) 
 Builders, tried in order; a story gets at most two questions and never the same kind twice:
   match     sports story -> the team's next game: home / draw / away, DraftKings line (ESPN final score)
   goals     same game -> total goals/points over or under the bookmaker's line     (ESPN final score)
-  stock     company story -> next close in three bands around the last close     (Yahoo daily close)
-  coin      crypto story -> price in three bands around spot, 24h out            (CoinGecko spot)
-  race      two or more people/things in the story -> who gets the most readers  (Wikipedia pageviews)
-  bands     the story's main subject -> readers tomorrow in three bands          (Wikipedia pageviews)
-  duel      one subject -> head-to-head with the subject of another story        (Wikipedia pageviews)
+  stock     company story -> next close in three bands around the last close     (Yahoo + Nasdaq close)
+  coin      crypto story -> price in three bands, 24h out                         (Coinbase + Kraken + CoinGecko)
+  fx        story about a country's economy -> its currency's ECB rate next fix    (ECB + Frankfurter)
+  weather   story set in a big city -> tomorrow's high temperature in three bands   (Open-Meteo)
+  race      two or more people/things in the story -> who gets the most readers  (Wikipedia pageviews, free play)
+  bands     the story's main subject -> readers tomorrow in three bands          (Wikipedia pageviews, free play)
+  duel      one subject -> head-to-head with the subject of another story        (Wikipedia pageviews, free play)
+
+Every question is stamped with its cost to cheat and the hash of its settlement recipe (see integrity.py).
+Money questions open only when cheating would cost at least 1,000 times the largest payout; Wikipedia
+questions are free play because anyone can add page views.
 """
 import logging
 import math
@@ -23,7 +29,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import prices
+from . import integrity, oracle, prices
 from . import signals as S
 from .db import Market, Story, StoryEvent, utcnow
 from .rules import short_name
@@ -109,7 +115,8 @@ def build_match(story: Story, ctx: dict) -> list[Market] | None:
     opts = [(lbl, spec, p) for (lbl, spec, _), p in zip(opts, _norm([o[2] for o in opts]))]
     title = f"{f['home_short']} v {f['away_short']}: who wins?"
     line = "Opening odds follow the DraftKings line on ESPN. " if f["p"] else ""
-    rules = (f"{f['league_name'] or 'League'} game. Settled from the final score on ESPN ({S.game_url(f['league'], f['id'])}). "
+    rules = (f"{f['league_name'] or 'League'} game. Settled from the final score on ESPN ({S.game_url(f['league'], f['id'])}), "
+             "cross-checked with TheSportsDB where it lists the game (a disagreement voids the question). "
              f"{line}Betting closes at kick-off. A postponed or abandoned game is void and stakes are returned.")
     return _group(story, "MATCH", title, f["at"], rules, opts)
 
@@ -123,7 +130,8 @@ def build_goals(story: Story, ctx: dict) -> list[Market] | None:
     line, p_over = f["total"], f["p_over"] or 0.5
     key = f"{f['league']}:{f['id']}:{f['at']:%Y%m%d}"
     title = f"{f['home_short']} v {f['away_short']}: total {unit}"
-    rules = (f"Adds both teams' final scores on ESPN ({S.game_url(f['league'], f['id'])}); the line is DraftKings' total. "
+    rules = (f"Adds both teams' final scores on ESPN ({S.game_url(f['league'], f['id'])}), cross-checked with TheSportsDB "
+             "where it lists the game (a disagreement voids the question); the line is DraftKings' total. "
              "Betting closes at kick-off. A postponed or abandoned game is void and stakes are returned.")
     opts = [(f"Over {line:g}", f"goals:{key}:over:{line}", round(p_over, 4)),
             (f"Under {line:g}", f"goals:{key}:under:{line}", round(1 - p_over, 4))]
@@ -147,8 +155,9 @@ def build_stock(story: Story, ctx: dict) -> list[Market] | None:
         d += timedelta(days=1)
     lo, hi = last * (1 - band), last * (1 + band)
     title = f"{name} close on {d:%a}"
-    rules = (f"Settled from the official {d:%-d %b} close on Yahoo Finance ({S.stock_url(ticker)}). Betting closes at "
-             "the market open. If the market is shut that day the question is void and stakes are returned.")
+    rules = (f"Settled from the official {d:%-d %b} close on Yahoo Finance and on Nasdaq, which must agree within 0.5% "
+             "(otherwise the question is void and stakes are returned). Betting closes at the market open. "
+             "If the market is shut that day the question is void.")
     opts = [(f"Below {_usd(lo)}", f"stock:{ticker}:{d}:0-{lo:.4f}", 0.27),
             (f"{_usd(lo)}–{_usd(hi)}", f"stock:{ticker}:{d}:{lo:.4f}-{hi:.4f}", 0.46),
             (f"Above {_usd(hi)}", f"stock:{ticker}:{d}:{hi:.4f}-1e12", 0.27)]
@@ -162,17 +171,98 @@ def build_coin(story: Story, ctx: dict) -> list[Market] | None:
     if not coin:
         return None
     coin_id, ticker = coin
-    spot = prices.spot_usd(coin_id)
-    if not spot:
+    reading, age = oracle.crypto_now(coin_id)
+    if reading.value is None or age > integrity.STALE_SECS:
         return None
+    spot = reading.value
     close = (utcnow() + timedelta(hours=24)).replace(minute=0, second=0, microsecond=0)
     lo, hi = spot * 0.98, spot * 1.02
     title = f"{ticker} price in 24h"
-    rules = f"Settled from the CoinGecko {ticker}/USD spot price at the first check after the deadline ({prices.source_url(coin_id)})."
+    rules = (f"Settled from the {ticker}/USD price at {close:%H:%M} UTC on {close:%-d %b}: the median of Coinbase and Kraken "
+             "(the 1-minute candle that opens at the deadline) and CoinGecko (its nearest 5-minute point). The sources must "
+             "agree within 0.5%, otherwise the question is void and stakes are returned. Odds follow the live price.")
     opts = [(f"Below {_usd(lo)}", f"coin:{coin_id}:0-{lo:.6f}", 0.3),
             (f"{_usd(lo)}–{_usd(hi)}", f"coin:{coin_id}:{lo:.6f}-{hi:.6f}", 0.4),
             (f"Above {_usd(hi)}", f"coin:{coin_id}:{hi:.6f}-1e12", 0.3)]
     return _group(story, "COIN", title, close, rules, opts)
+
+
+# ---------- currency and weather: numbers nobody reading the news can move ----------
+_CURRENCIES = [("GBP", "pound", r"\bpound|sterling|bank of england|\buk\b|britain|british"),
+               ("USD", "dollar", r"\bfed\b|federal reserve|us economy|dollar|wall street|treasury"),
+               ("JPY", "yen", r"\byen\b|japan|bank of japan"), ("CHF", "Swiss franc", r"swiss|switzerland"),
+               ("CNY", "yuan", r"yuan|renminbi|china|chinese"), ("INR", "rupee", r"rupee|india|indian"),
+               ("CAD", "Canadian dollar", r"canada|canadian"), ("AUD", "Australian dollar", r"australia"),
+               ("TRY", "lira", r"\blira\b|turkey|turkish"), ("BRL", "real", r"brazil"), ("ZAR", "rand", r"\brand\b|south africa"),
+               ("MXN", "peso", r"mexic"), ("KRW", "won", r"korea")]
+
+
+def _next_business_day(d: date) -> date:
+    d += timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
+
+
+def build_fx(story: Story, ctx: dict) -> list[Market] | None:
+    if story.category not in ("economy", "business", "politics"):
+        return None
+    text = f"{story.title} {ctx['summary']}".lower()
+    hit = next(((cur, name) for cur, name, pat in _CURRENCIES if re.search(pat, text)), None)
+    if not hit:
+        return None
+    cur, name = hit
+    last = oracle.fx_latest(cur)
+    if not last:
+        return None
+    fixed_on, rate = last
+    d = _next_business_day(max(fixed_on, utcnow().date()))
+    lo, hi = rate * 0.996, rate * 1.004
+    dp = 4 if rate < 10 else 2
+    def f(x: float) -> str:
+        return f"{x:,.{dp}f}"
+    title = f"Euro in {name}s on {d:%a} (ECB rate)" if not name.endswith("s") else f"Euro in {name} on {d:%a} (ECB rate)"
+    rules = (f"Settled from the European Central Bank's euro reference rate for {cur} on {d:%-d %b %Y}, published about "
+             f"16:00 CET ({oracle.fx_urls(cur)[0]}), cross-checked against Frankfurter's copy. Last fix ({fixed_on:%-d %b}): "
+             f"€1 = {f(rate)} {cur}. Betting closes at 00:00 UTC that day. No fix that day (a holiday) voids the question.")
+    opts = [(f"Below {f(lo)}", f"fx:{cur}:{d}:0-{lo:.6f}", 0.22), (f"{f(lo)}–{f(hi)}", f"fx:{cur}:{d}:{lo:.6f}-{hi:.6f}", 0.56),
+            (f"Above {f(hi)}", f"fx:{cur}:{d}:{hi:.6f}-1e12", 0.22)]
+    return _group(story, "FX", title, datetime(d.year, d.month, d.day), rules, opts)
+
+
+_CITIES = {"london": ("London", 51.51, -0.13), "paris": ("Paris", 48.86, 2.35), "new york": ("New York", 40.71, -74.01),
+           "washington": ("Washington", 38.90, -77.04), "los angeles": ("Los Angeles", 34.05, -118.24),
+           "chicago": ("Chicago", 41.88, -87.63), "miami": ("Miami", 25.76, -80.19), "berlin": ("Berlin", 52.52, 13.40),
+           "madrid": ("Madrid", 40.42, -3.70), "rome": ("Rome", 41.90, 12.50), "moscow": ("Moscow", 55.76, 37.62),
+           "kyiv": ("Kyiv", 50.45, 30.52), "tokyo": ("Tokyo", 35.68, 139.69), "beijing": ("Beijing", 39.90, 116.40),
+           "hong kong": ("Hong Kong", 22.32, 114.17), "delhi": ("Delhi", 28.61, 77.21), "mumbai": ("Mumbai", 19.08, 72.88),
+           "dubai": ("Dubai", 25.20, 55.27), "lagos": ("Lagos", 6.52, 3.38), "nairobi": ("Nairobi", -1.29, 36.82),
+           "sydney": ("Sydney", -33.87, 151.21), "toronto": ("Toronto", 43.65, -79.38), "manchester": ("Manchester", 53.48, -2.24),
+           "liverpool": ("Liverpool", 53.41, -2.98), "glasgow": ("Glasgow", 55.86, -4.25), "dublin": ("Dublin", 53.35, -6.26),
+           "brussels": ("Brussels", 50.85, 4.35), "tehran": ("Tehran", 35.69, 51.39), "jerusalem": ("Jerusalem", 31.77, 35.21),
+           "gaza": ("Gaza", 31.50, 34.47), "cairo": ("Cairo", 30.04, 31.24), "seoul": ("Seoul", 37.57, 126.98),
+           "singapore": ("Singapore", 1.35, 103.82), "san francisco": ("San Francisco", 37.77, -122.42),
+           "las vegas": ("Las Vegas", 36.17, -115.14), "johannesburg": ("Johannesburg", -26.20, 28.05)}
+
+
+def build_weather(story: Story, ctx: dict) -> list[Market] | None:
+    text = f"{story.title} {ctx['summary']}".lower()
+    hit = next((v for k, v in _CITIES.items() if re.search(rf"\b{k}\b", text)), None)
+    if not hit:
+        return None
+    city, lat, lon = hit
+    d = utcnow().date() + timedelta(days=1)
+    t = oracle.forecast_high(lat, lon, d)
+    if t is None:
+        return None
+    lo, hi = round(t - 1.5, 1), round(t + 1.5, 1)
+    title = f"{city} high on {d:%a}"
+    rules = (f"The highest air temperature in {city} on {d:%-d %b %Y} (UTC day), from Open-Meteo's record of the day, which "
+             f"blends the national weather services' models ({oracle.weather_url(lat, lon)}). Read after the day ends. "
+             f"Forecast when the question opened: {t:.1f}°C. Betting closes at 00:00 UTC that day.")
+    opts = [(f"Under {lo:g}°C", f"weather:{lat}:{lon}:{d}:-99~{lo}", 0.16), (f"{lo:g}–{hi:g}°C", f"weather:{lat}:{lon}:{d}:{lo}~{hi}", 0.68),
+            (f"Over {hi:g}°C", f"weather:{lat}:{lon}:{d}:{hi}~99", 0.16)]
+    return _group(story, "WEATHER", title, datetime(d.year, d.month, d.day), rules, opts)
 
 
 _SPORTS = [("football", r"football|soccer|world cup|premier league|fa cup|goal"), ("cricket", r"cricket|test match|wicket"),
@@ -268,7 +358,7 @@ def build_duel(story: Story, ctx: dict) -> list[Market] | None:
     return _group(story, "DUEL", title, _wiki_close(target), _wiki_rules([a, b], target), opts)
 
 
-BUILDERS = [build_match, build_goals, build_stock, build_coin, build_race, build_bands, build_duel]
+BUILDERS = [build_match, build_goals, build_stock, build_coin, build_fx, build_weather, build_race, build_bands, build_duel]
 
 
 def open_for(story: Story, rival: tuple[str, dict] | None = None) -> tuple[list[Market], tuple[str, dict] | None]:
@@ -282,6 +372,9 @@ def open_for(story: Story, rival: tuple[str, dict] | None = None) -> tuple[list[
             ms = build(story, ctx)
         except Exception as exc:          # one bad source never blocks the rest
             log.info("builder %s failed for story %s: %s", build.__name__, story.id, exc)
+            ms = None
+        if ms and not integrity.stamp(ms):
+            log.info("skipped %s on story %s: too cheap to cheat (%s)", build.__name__, story.id, ms[0].cheat_label)
             ms = None
         if ms:
             out += ms
@@ -355,6 +448,12 @@ def outcome(m: Market) -> tuple[str, str, list[str]] | None | str:
             return "void"
         h, a = res["home"], res["away"]
         url = [S.game_url(league, event_id)]
+        if league.startswith("soccer/") and res.get("home_name"):
+            second = oracle.sportsdb_score(datetime.strptime(day, "%Y%m%d").date(), res["home_name"], res["away_name"])
+            if second and second != (h, a):
+                return "void"              # two scoreboards disagree: nobody wins on a disputed score
+            if second:
+                url.append("https://www.thesportsdb.com")
         if kind == "game":
             winner = "home" if h > a else "away" if a > h else "draw"
             return ("yes" if winner == pick else "no", f"Final score {h}–{a}.", url)
@@ -368,16 +467,39 @@ def outcome(m: Market) -> tuple[str, str, list[str]] | None | str:
         d = date.fromisoformat(day)
         if utcnow() < datetime(d.year, d.month, d.day, 21, 30):
             return None
-        close = S.closes(ticker).get(d)
-        if close is None:
+        r = oracle.stock_close(ticker, d)
+        if r.status == "disagree":
+            return "void"
+        if r.value is None:
             return "void" if utcnow().date() - d > timedelta(days=2) else None
-        return ("yes" if _in(close, rng) else "no", f"{ticker} closed at {_usd(close)} on {d:%-d %b}.", [S.stock_url(ticker)])
+        return ("yes" if _in(r.value, rng) else "no", f"{ticker} closed on {d:%-d %b}: {r.text(_usd)}.", r.urls)
     if kind == "coin":
         coin_id, rng = rest.split(":")
-        spot = prices.spot_usd(coin_id)
-        if spot is None:
+        r = oracle.crypto_at(coin_id, m.close_time)
+        if r.status == "disagree":
+            return "void"
+        if r.value is None:
             return "void" if late else None
-        return ("yes" if _in(spot, rng) else "no", f"CoinGecko spot was {_usd(spot)} at check time.", [prices.source_url(coin_id)])
+        return ("yes" if _in(r.value, rng) else "no", f"Price at {m.close_time:%H:%M} UTC: {r.text(_usd)}.", r.urls)
+    if kind == "fx":
+        cur, day, rng = rest.split(":")
+        d = date.fromisoformat(day)
+        if utcnow() < datetime(d.year, d.month, d.day, 15, 30):
+            return None
+        r = oracle.fx_rate(cur, d)
+        if r.status == "disagree":
+            return "void"
+        if r.value is None:
+            return "void" if utcnow().date() - d > timedelta(days=3) else None
+        return ("yes" if _in(r.value, rng) else "no", f"ECB rate on {d:%-d %b}: €1 = {r.text(lambda x: f'{x:,.4f}')} {cur}.", r.urls)
+    if kind == "weather":
+        lat, lon, day, rng = rest.split(":", 3)
+        d = date.fromisoformat(day)
+        r = oracle.observed_high(float(lat), float(lon), d)
+        if r.value is None:
+            return "void" if utcnow().date() - d > timedelta(days=4) else None
+        lo, hi = rng.split("~")             # "~" separates the band, since temperatures can be negative
+        return ("yes" if float(lo) <= r.value <= float(hi) else "no", f"High on {d:%-d %b}: {r.value:.1f}°C.", r.urls)
     if kind in ("wiki", "wikirace"):
         day, tail = rest.split(":", 1)
         pages, pick = tail.rsplit("#", 1)

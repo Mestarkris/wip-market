@@ -7,12 +7,13 @@ quote, the engine checks that transfer on-chain, and when every leg wins the kee
 import logging
 import math
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import integrity
 from .config import (
     COMBO_EDGE,
     COMBO_HOUSE_LIMIT,
@@ -32,6 +33,7 @@ MIN_LEGS, MAX_LEGS = 1, 8
 MIN_ODDS = 1.1
 MIN_PRICE, MAX_PRICE = 0.03, 0.97
 LATE_GRACE_SECS = 60
+QUESTION_LIMIT_X = 4          # the house owes at most this many max payouts on any one question, across all wallets
 
 
 class ComboError(ValueError):
@@ -50,6 +52,15 @@ def combined_odds(leg_odds: list[float]) -> float:
 
 def memo_for(combo_id: int) -> str:
     return f"wip-combo:{combo_id}"
+
+
+def question_liability(db: Session, m: Market) -> float:
+    """What the house already owes on open bets that include any option of this question."""
+    same = select(Market.id).where(Market.story_id == m.story_id, Market.group_title == m.group_title) \
+        if m.group_title else select(Market.id).where(Market.id == m.id)
+    ids = select(ComboLeg.combo_id).where(ComboLeg.market_id.in_(same))
+    return db.scalar(select(func.coalesce(func.sum(Combo.potential_payout), 0.0))
+                     .where(Combo.status == "open", Combo.id.in_(ids))) or 0.0
 
 
 def open_liability(db: Session) -> float:
@@ -76,6 +87,15 @@ def quote(db: Session, wallet: str, stake: float, legs: list[tuple[int, str]]) -
             raise ComboError(f"Question #{mid} closes too soon to bet on")
         if side not in ("yes", "no"):
             raise ComboError("Side must be yes or no")
+        if integrity.is_free_play(m):
+            raise ComboError("Wikipedia reader questions are free play: anyone can add page views, so no money rides on "
+                             "them. Make a free pick instead")
+        try:
+            live = integrity.live_yes(m, now)
+        except integrity.Stale as e:
+            raise ComboError(str(e)) from e
+        if live is not None:
+            m.last_yes_price = round(min(0.99, max(0.01, live)), 4)
         if m.story_id in stories:
             raise ComboError("One pick per story: picks on the same story move together")
         stories.add(m.story_id)
@@ -87,6 +107,9 @@ def quote(db: Session, wallet: str, stake: float, legs: list[tuple[int, str]]) -
     payout = round(stake * odds, 2)
     if payout > COMBO_MAX_PAYOUT:
         raise ComboError(f"Max payout is ${COMBO_MAX_PAYOUT:,.0f}. Lower the stake to ${COMBO_MAX_PAYOUT / odds:,.2f} or less")
+    for m, *_ in rows:
+        if question_liability(db, m) + payout > QUESTION_LIMIT_X * COMBO_MAX_PAYOUT:
+            raise ComboError(f"The house has taken enough on “{m.group_title or m.question}”. Try a smaller stake or another question")
     if open_liability(db) + payout > COMBO_HOUSE_LIMIT:
         raise ComboError("The house is at its limit for open combos. Try a smaller stake later")
     c = Combo(wallet=wallet, stake=round(stake, 2), odds=odds, potential_payout=payout, status="quoted",
@@ -159,7 +182,7 @@ def confirm_payment(db: Session, combo: Combo, signature: str, tx: dict | None =
     check_payment(tx, combo.wallet, combo.id, combo.stake)
     combo.deposit_sig = signature
     bt = tx.get("blockTime")
-    paid_at = datetime.fromtimestamp(bt, timezone.utc).replace(tzinfo=None) if bt else utcnow()
+    paid_at = datetime.fromtimestamp(bt, UTC).replace(tzinfo=None) if bt else utcnow()
     if paid_at > combo.expires_at + timedelta(seconds=LATE_GRACE_SECS):
         # the odds are gone; give the money back rather than keep it
         combo.status, combo.result, combo.payout, combo.settled_at = "settled", "refund", combo.stake, utcnow()

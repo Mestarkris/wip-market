@@ -128,7 +128,9 @@ def test_cash_out_closes_at_kickoff(db):
 
 
 def test_flash_opens_each_quarter_and_settles_from_price_after_close(db, monkeypatch):
-    monkeypatch.setattr(prices, "spot_usd", lambda coin, max_age=120: 100.0)
+    from app import oracle
+    monkeypatch.setattr(oracle, "crypto_now", lambda coin, max_age=15: (oracle.Reading(100.0, {"Coinbase": 100.0}), 0.0))
+    monkeypatch.setattr(oracle, "push_cost", lambda coin, move: 5e6)
     now = utcnow().replace(minute=1, second=0, microsecond=0)
     assert extras.ensure_flash(db, now) == 3
     assert extras.ensure_flash(db, now) == 0                       # idempotent
@@ -137,10 +139,13 @@ def test_flash_opens_each_quarter_and_settles_from_price_after_close(db, monkeyp
     near = now.replace(minute=12)
     assert extras.ensure_flash(db, near) == 3                       # the next slot opens before this one closes
     up = next(m for m in ms if m.option_label == "Higher" and "bitcoin" in m.resolution_source)
-    monkeypatch.setattr(prices, "spot_after", lambda coin, t: 101.0)
+    assert up.recipe_hash and up.cheat_usd == 5e6
+    monkeypatch.setattr(oracle, "crypto_at", lambda coin, t: oracle.Reading(101.0, {"Coinbase": 101.0, "Kraken": 101.0}))
     assert extras.flash_outcome(up)[0] == "yes"
-    monkeypatch.setattr(prices, "spot_after", lambda coin, t: 100.0)
+    monkeypatch.setattr(oracle, "crypto_at", lambda coin, t: oracle.Reading(100.0, {"Coinbase": 100.0, "Kraken": 100.0}))
     assert extras.flash_outcome(up) == "void"
+    monkeypatch.setattr(oracle, "crypto_at", lambda coin, t: oracle.Reading(None, {"Coinbase": 90.0, "Kraken": 101.0}, status="disagree"))
+    assert extras.flash_outcome(up) == "void"                       # sources disagree: nobody wins
     # flash story never shows in the news feed
     with TestClient(app) as c:
         assert all(s["status"] == "active" for s in c.get("/stories").json())

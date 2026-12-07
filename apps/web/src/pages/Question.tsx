@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CircleCheck, CircleDot, Clock, Database, ExternalLink, Scale, Users } from "lucide-react";
-import { api, type QuestionOptionT } from "../lib/api";
+import { ArrowLeft, CircleCheck, CircleDot, CircleX, Clock, Database, ExternalLink, Scale, ShieldCheck, Users } from "lucide-react";
+import { api, type IntegrityT, type QuestionOptionT } from "../lib/api";
+import { bigUsd } from "../lib/extras";
 import { fmtX, multiplier } from "../lib/combo";
 import { useOddsFormat } from "../lib/odds";
 import { ago, clock, hostname, outlet, pct, timeLeft, usd, utc } from "../lib/format";
@@ -68,6 +69,54 @@ function OddsChart({ options }: { options: QuestionOptionT[] }) {
         <span>{clock(new Date(from).toISOString())}</span>
         <span>{moved ? "Moves with every bet" : "No bets yet: showing the opening line"}</span>
         <span>now</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- verify
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Proof this question can't be rigged: what cheating would cost, and its settlement recipe re-hashed in the browser
+ *  and compared with the hash the keeper wrote to Solana when the question opened. */
+function Verify({ it }: { it: IntegrityT }) {
+  const [hash, setHash] = useState<string | null>(null);
+  useEffect(() => { sha256(it.recipe).then(setHash).catch(() => setHash("")); }, [it.recipe]);
+  const ok = hash !== null && hash === it.recipe_hash;
+  const ratio = it.cheat_usd ? Math.floor(it.cheat_usd / (it.threshold_usd / it.multiple)) : null;
+  const pretty = useMemo(() => { try { return JSON.stringify(JSON.parse(it.recipe), null, 2); } catch { return it.recipe; } }, [it.recipe]);
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="grid gap-1 sm:grid-cols-[160px_1fr]">
+        <dt className="font-semibold text-ink-2">Cost to cheat</dt>
+        <dd>{it.free_play ? <>About $0: a script can add Wikipedia page views. <span className="font-semibold text-gold">Free play only, no money.</span></>
+          : <>{it.cheat_usd ? <span className="font-bold text-accent">{bigUsd(it.cheat_usd)}</span> : null} {it.cheat_label}
+            {ratio ? <span className="text-ink-2">, about {ratio.toLocaleString()} times the biggest payout</span> : null}.
+            <span className="block text-xs text-muted">Real money only rides on questions that cost at least {it.multiple.toLocaleString()} times the biggest payout to cheat.</span></>}</dd>
+      </div>
+      <div className="grid gap-1 sm:grid-cols-[160px_1fr]">
+        <dt className="font-semibold text-ink-2">Sealed recipe</dt>
+        <dd className="space-y-2">
+          <p className="inline-flex items-center gap-1.5 font-semibold">
+            {hash === null ? "Checking…" : ok ? <><CircleCheck size={15} strokeWidth={2} className="text-accent" aria-hidden />Your browser re-hashed the recipe and it matches</>
+              : <><CircleX size={15} strokeWidth={2} className="text-no" aria-hidden />The recipe does not match its hash</>}
+          </p>
+          <p className="tnum break-all font-mono text-xs text-ink-2">SHA-256 {it.recipe_hash}</p>
+          {it.seal_sig ? (
+            <a href={`https://explorer.solana.com/tx/${it.seal_sig}?cluster=devnet`} target="_blank" rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
+              Sealed on Solana{it.sealed_at ? ` ${ago(it.sealed_at)}` : ""}: see the hash in the memo<ExternalLink size={12} strokeWidth={1.75} aria-hidden />
+            </a>
+          ) : <p className="text-xs text-muted">Waiting for the keeper to write the hash to Solana (usually under a minute)</p>}
+          <details>
+            <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-ink">Show the recipe</summary>
+            <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-sunk p-3 text-[11px] leading-relaxed text-ink-2">{pretty}</pre>
+            <p className="mt-1 text-xs text-muted">Hash the one-line recipe exactly as served by the engine (sorted keys, no spaces) to get the same SHA-256.</p>
+          </details>
+        </dd>
       </div>
     </div>
   );
@@ -195,6 +244,13 @@ export function Question() {
           <Card><h2 className="mb-1 font-bold">How it settles</h2><Rules o={lead} /></Card>
           <Card><h2 className="mb-4 font-bold">Timeline</h2><Timeline o={lead} /></Card>
         </div>
+
+        {q.data?.integrity && (
+          <Card>
+            <h2 className="mb-4 flex items-center gap-2 font-bold"><ShieldCheck size={18} strokeWidth={2} className="text-accent" aria-hidden />Can this be rigged?</h2>
+            <Verify it={q.data.integrity} />
+          </Card>
+        )}
 
         <Card className="p-0">
           <div className="flex gap-1 border-b border-line px-3 pt-2" role="tablist">

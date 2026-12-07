@@ -134,4 +134,19 @@ def question(market_id: int, db: Session = Depends(get_db)):
         "activity": [{"at": iso(c.created_at), "wallet": short_wallet(c.wallet), "market_id": leg.market_id,
                       "label": leg.market.option_label or ("Yes" if leg.side == "yes" else "No"), "side": leg.side,
                       "odds": leg.odds, "stake": c.stake, "picks": len(c.legs), "result": c.result} for leg, c in legs],
+        "integrity": _integrity(m, opts),
     }
+
+
+def _integrity(m: Market, opts: list[Market]) -> dict:
+    """Everything needed to check this question independently: the recipe, its hash and where it was sealed.
+    Only the options sealed together count (an old voided question can share a title within a story)."""
+    from .. import integrity
+    if m.recipe_hash:
+        opts = [o for o in opts if o.recipe_hash == m.recipe_hash]
+    first = m
+    recipe = integrity.recipe(opts)
+    return {"recipe": recipe, "recipe_hash": first.recipe_hash, "matches": integrity.recipe_hash(opts) == first.recipe_hash,
+            "seal_sig": first.seal_sig or None, "sealed_at": iso(first.sealed_at), "memo_prefix": "wip-seal:v1",
+            "cheat_usd": first.cheat_usd, "cheat_label": first.cheat_label, "free_play": integrity.is_free_play(first),
+            "threshold_usd": integrity.threshold(), "multiple": integrity.CHEAT_MULTIPLE}

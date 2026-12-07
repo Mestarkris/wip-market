@@ -48,7 +48,23 @@ def daily_me(wallet: str = Query(pattern=_PUBKEY), db: Session = Depends(get_db)
     out = extras.player_stats(picks)
     today = next((f for f in picks if f.day == extras.today()), None)
     out["today_market_id"] = today.market_id if today else None
+    out["free_play_ids"] = [f.market_id for f in picks if f.day.startswith("q")]
     return out
+
+
+# ---------- free play (Wikipedia reader questions: points, never money) ----------
+@router.get("/play/message")
+def play_message(market_id: int):
+    return {"message": extras.play_message(market_id)}
+
+
+@router.post("/play/pick")
+def play_pick(body: FreePickIn, db: Session = Depends(get_db)):
+    try:
+        extras.free_play(db, body.wallet, body.market_id, body.signature)
+    except extras.ExtraError as e:
+        raise HTTPException(400, str(e))
+    return daily_me(body.wallet, db)
 
 
 @router.get("/players")

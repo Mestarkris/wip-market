@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, ChevronDown, Clock, Database, Users, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Clock, Database, Gift, ShieldCheck, Users, Zap } from "lucide-react";
 import type { MarketT, StoryT } from "../lib/api";
 import { DEFAULT_STAKE, useSlip, type Side } from "../lib/slip";
 import { fmtX, multiplier } from "../lib/combo";
 import { clock, outlet, pct, timeLeft, usd } from "../lib/format";
 import { isOpen, Outcome, yesPrice } from "./MarketCard";
 import { CategoryArt } from "./Art";
-import { useBoost, useStats } from "../lib/extras";
+import { bigUsd, useBoost, useFreePlay, useStats } from "../lib/extras";
 import { useOddsFormat } from "../lib/odds";
 import { CATEGORIES } from "../lib/categories";
 import { AnimatePresence, motion } from "motion/react";
@@ -22,8 +22,31 @@ export function StoryImage({ src, category, className = "" }: { src?: string; ca
 type Acct = (m: MarketT) => unknown;
 
 /** Where a house question's answer comes from, shown next to its deadline. */
-const SETTLES: [RegExp, string][] = [[/^(game|goals):/, "ESPN score"], [/^stock:/, "Yahoo close"], [/^coin:/, "CoinGecko"],
+const SETTLES: [RegExp, string][] = [[/^(game|goals):/, "ESPN score"], [/^stock:/, "Yahoo + Nasdaq close"],
+  [/^(coin|flash):/, "3 exchanges"], [/^fx:/, "ECB rate"], [/^weather:/, "Open-Meteo"],
   [/^wiki(race)?:/, "Wikipedia readers"], [/CoinGecko/, "CoinGecko"]];
+
+/** What it would take to cheat a question, in a few words for the card; the full sentence is the tooltip. */
+const CHEAT_SHORT: [RegExp, string][] = [[/professional game/, "Fix a pro game"], [/weather/, "Change the weather"],
+  [/euro/, "Move the euro"]];
+
+export function IntegrityTag({ m }: { m: MarketT }) {
+  if (m.free_play) return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-gold/12 px-1.5 py-0.5 text-[11px] font-semibold text-gold"
+      title="Anyone can add Wikipedia page views, so this question is for points on the leaderboard, never money">
+      <Gift size={11} strokeWidth={2} aria-hidden />Free play
+    </span>
+  );
+  if (!m.cheat_label) return null;
+  const short = m.cheat_usd ? `Cheat cost ${bigUsd(m.cheat_usd)}` : CHEAT_SHORT.find(([re]) => re.test(m.cheat_label!))?.[1];
+  if (!short) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] font-semibold text-accent"
+      title={`To cheat this question: ${m.cheat_label}. Real money only rides on questions that cost at least 1,000 times the biggest payout to cheat`}>
+      <ShieldCheck size={11} strokeWidth={2} aria-hidden />{short}
+    </span>
+  );
+}
 export const settlesFrom = (m: MarketT) => SETTLES.find(([re]) => re.test(m.resolution_source))?.[1];
 
 /** Under the headline, a house question can say "this story" instead of repeating the headline. */
@@ -49,14 +72,23 @@ function useMove(price: number) {
 export function OddsChip({ m, side, label, price, compact, bare }: { m: MarketT; side: Side; label: string; price: number; compact?: boolean; bare?: boolean }) {
   const leg = useSlip((s) => s.legs.find((l) => l.marketId === m.id));
   const toggle = useSlip((s) => s.toggle);
+  const play = useFreePlay();
   const [err, setErr] = useState("");
-  const selected = leg?.side === side;
+  const free = !!m.free_play;
+  const selected = free ? side === "yes" && play.picked.has(m.id) : leg?.side === side;
   const tradable = isOpen(m) && (!!m.onchain_pubkey || m.house);
   const boost = useBoost()(m.id, side);
   const format = useOddsFormat((s) => s.format);
   const x = multiplier(price) * boost;
   const move = useMove(price);
-  function tap() {
+  async function tap() {
+    if (free) {
+      if (side !== "yes" || selected) return;
+      const e = await play.pick(m.id);
+      setErr(e);
+      if (e) setTimeout(() => setErr(""), 3500);
+      return;
+    }
     const question = m.option_label ? `${m.group_title}: ${m.option_label}` : m.question;
     const e = toggle({ marketId: m.id, marketPda: m.onchain_pubkey ?? "", storyId: m.story_id, question, side, usdc: DEFAULT_STAKE,
       price: side === "yes" ? price : 1 - price });
@@ -67,7 +99,8 @@ export function OddsChip({ m, side, label, price, compact, bare }: { m: MarketT;
   return (
     <span className="relative min-w-0">
       <button onClick={tap} disabled={!tradable} aria-pressed={selected}
-        aria-label={`${label}, ${fmtX(x)}${boost > 1 ? ", boosted" : ""}, ${pct(price)} chance. ${selected ? "Remove from" : "Add to"} slip`}
+        aria-label={free ? `${label}, ${pct(price)} chance. ${selected ? "Your free pick" : "Make a free pick for points"}`
+          : `${label}, ${fmtX(x)}${boost > 1 ? ", boosted" : ""}, ${pct(price)} chance. ${selected ? "Remove from" : "Add to"} slip`}
         className={`press flex w-full items-center ${bare ? "justify-center" : "justify-between"} gap-2 rounded-lg px-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-10" : "h-12"} ${
           selected ? "bg-accent" : "bg-accent/10 hover:bg-accent/[0.16]"} ${move === "up" ? "flash-up" : move === "down" ? "flash-down" : ""}`}>
         {!bare && <span className={`truncate text-[13px] font-semibold ${selected ? "text-accent-ink" : labelTone}`}>{label}</span>}
@@ -76,7 +109,7 @@ export function OddsChip({ m, side, label, price, compact, bare }: { m: MarketT;
           {move === "down" && <ArrowDown size={12} strokeWidth={2.5} className="text-no" aria-hidden />}
           {boost > 1 && format === "x" && <span className={`flex items-center gap-0.5 text-[11px] font-semibold ${selected ? "text-accent-ink/70" : "text-muted"} line-through decoration-current/70`}><Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />{fmtX(multiplier(price))}</span>}
           {boost > 1 && format === "pct" && <Zap size={11} strokeWidth={2.5} className="text-gold" aria-hidden />}
-          <span className={boost > 1 && !selected ? "text-gold" : undefined}>{format === "pct" ? pct(price) : fmtX(x)}</span>
+          <span className={boost > 1 && !selected ? "text-gold" : undefined}>{free ? (selected ? "Picked" : pct(price)) : format === "pct" ? pct(price) : fmtX(x)}</span>
         </span>
       </button>
       {err && <span role="status" className="absolute left-0 top-full z-10 mt-1 w-64 rounded-lg bg-panel-3 px-3 py-2 text-xs font-semibold text-ink shadow-[var(--shadow-float)]">{err}</span>}
@@ -147,6 +180,7 @@ function QuestionBlock({ b, acct, cols, limit }: { b: Block; acct: Acct; cols: 2
         <Link to={`/q/${first.id}`} className="min-w-0 text-[13px] font-semibold leading-snug text-ink transition-colors duration-150 hover:text-accent">{short(b.title)}</Link>
         <span className="ml-auto flex items-center gap-2">
           <BlockStats ms={b.ms} />
+          <IntegrityTag m={first} />
           <SourceTag m={first} />
           <span className="tnum inline-flex items-center gap-1 text-[11px] font-semibold text-muted"><Clock size={11} strokeWidth={2} aria-hidden />{marketMeta(first)}</span>
         </span>

@@ -11,3 +11,5 @@ dist/
 *.tsbuildinfo
 .python-version
 .run/
+*.db-shm
+*.db-wal

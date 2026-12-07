@@ -104,3 +104,32 @@ def snapshots(body: list[SnapshotIn], db: Session = Depends(get_db)):
         m.last_yes_price = s.yes_price
     db.commit()
     return {"ok": True}
+
+
+# ---------- sealing recipes on Solana ----------
+@router.get("/keeper/to-seal", dependencies=[Depends(keeper)])
+def to_seal(db: Session = Depends(get_db)):
+    """Open questions whose recipe hash is not on-chain yet, one entry per question, oldest first, five per memo."""
+    from .. import integrity
+    ms = db.scalars(select(Market).where(Market.status == "live", Market.recipe_hash != "", Market.seal_sig == "")
+                    .order_by(Market.id).limit(200)).all()
+    groups: dict[tuple, list[Market]] = {}
+    for m in ms:
+        groups.setdefault((m.story_id, m.group_title or m.id), []).append(m)
+    batch = list(groups.values())[:5]
+    entries = [(g[0].id, g[0].recipe_hash) for g in batch]
+    return {"memo": integrity.seal_memo(entries) if entries else "", "market_ids": [m.id for g in batch for m in g]}
+
+
+class SealedIn(BaseModel):
+    market_ids: list[int]
+    signature: str
+
+
+@router.post("/keeper/sealed", dependencies=[Depends(keeper)])
+def sealed(body: SealedIn, db: Session = Depends(get_db)):
+    now = utcnow()
+    for m in db.scalars(select(Market).where(Market.id.in_(body.market_ids))).all():
+        m.seal_sig, m.sealed_at = body.signature, now
+    db.commit()
+    return {"ok": True, "sealed": len(body.market_ids)}

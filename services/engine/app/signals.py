@@ -282,7 +282,7 @@ def game_result(league: str, event_id: str, day: str) -> dict | None:
         if re.search(r"POSTPONED|CANCELED|CANCELLED|ABANDONED|FORFEIT", f["detail"]):
             return {"void": True}
         if f["completed"]:
-            return {"home": int(f["score"][0]), "away": int(f["score"][1])}
+            return {"home": int(f["score"][0]), "away": int(f["score"][1]), "home_name": f["home"], "away_name": f["away"]}
     return None
 
 

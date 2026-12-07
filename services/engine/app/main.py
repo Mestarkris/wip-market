@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import extras, resolver
+from . import extras, integrity, resolver
 from .config import CORS_ORIGINS, INGEST_INTERVAL_SECS
 from .db import SessionLocal, init_db
 from .deps import get_db  # noqa: F401  (re-exported for tests and scripts)
@@ -28,7 +28,8 @@ def _worker(stop: threading.Event):
                 if time.time() - last_news >= INGEST_INTERVAL_SECS:
                     run_news_cycle(db)
                     last_news = time.time()
-                for step in (lambda: extras.ensure_flash(db), lambda: extras.feature(db)):
+                for step in (lambda: extras.ensure_flash(db), lambda: extras.feature(db),
+                             lambda: integrity.backfill(db), lambda: integrity.refresh_live(db)):
                     try:
                         step()
                     except Exception:

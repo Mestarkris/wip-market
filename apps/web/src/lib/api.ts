@@ -12,6 +12,8 @@ export type MarketT = {
   status: string; origin: string; prompt_version: string; parent_market_id: number | null; required_parent_outcome: string | null;
   onchain_pubkey: string | null; create_signature: string | null; last_yes_price: number | null; is_demo: boolean;
   group_title: string | null; option_label: string | null; house: boolean; created_at?: string;
+  /** Wikipedia reader questions: points only, because anyone can add page views */
+  free_play?: boolean; cheat_usd?: number | null; cheat_label?: string; recipe_hash?: string; seal_sig?: string | null;
   claim_source: SourceT | null; resolution: ResolutionT | null;
   story?: { id: number; title: string; category: string; stage: string; image_url?: string };
 };
@@ -42,7 +44,7 @@ export type DailyT = {
   story: { id: number; title: string; category: string; image_url: string }; options: DailyOptionT[];
 };
 export type PlayerStatsT = {
-  points: number; won: number; lost: number; streak: number; today_market_id: number | null;
+  points: number; won: number; lost: number; streak: number; today_market_id: number | null; free_play_ids?: number[];
   history: { day: string; market_id: number; label: string; question: string; result: string }[];
 };
 export type PlayerT = { wallet: string; points: number; won: number; lost: number; streak: number };
@@ -50,7 +52,11 @@ export type CashoutT = { value: number | null; reason: string; message: string |
 export type StatT = { bets: number; staked: number };
 export type QuestionOptionT = MarketT & { history: { p: number; at: string }[]; bets: number; staked: number };
 export type ActivityT = { at: string; wallet: string; market_id: number; label: string; side: "yes" | "no"; odds: number; stake: number; picks: number; result: string };
-export type QuestionT = { story: StoryT; title: string; options: QuestionOptionT[]; activity: ActivityT[] };
+export type IntegrityT = {
+  recipe: string; recipe_hash: string; matches: boolean; seal_sig: string | null; sealed_at: string | null; memo_prefix: string;
+  cheat_usd: number | null; cheat_label: string; free_play: boolean; threshold_usd: number; multiple: number;
+};
+export type QuestionT = { story: StoryT; title: string; options: QuestionOptionT[]; activity: ActivityT[]; integrity?: IntegrityT };
 export type WinT = { id: number; wallet: string; payout: number; odds: number; legs: number; paid_at: string; payout_sig: string };
 
 async function req<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
@@ -95,6 +101,9 @@ export const api = {
   dailyPick: (wallet: string, marketId: number, signature: string) =>
     req<PlayerStatsT>("/daily/pick", { method: "POST", body: JSON.stringify({ wallet, market_id: marketId, signature }) }),
   dailyMe: (wallet: string) => req<PlayerStatsT>(`/daily/me?wallet=${wallet}`),
+  playMessage: (marketId: number) => req<{ message: string }>(`/play/message?market_id=${marketId}`),
+  playPick: (wallet: string, marketId: number, signature: string) =>
+    req<PlayerStatsT>("/play/pick", { method: "POST", body: JSON.stringify({ wallet, market_id: marketId, signature }) }),
   players: () => req<PlayerT[]>("/players"),
   cashoutQuote: (id: number) => req<CashoutT>(`/combos/${id}/cashout`),
   cashout: (id: number, value: number, signature: string) =>

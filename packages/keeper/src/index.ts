@@ -3,10 +3,12 @@
  *  - creates approved markets on pm-AMM (seeded with keeper liquidity)
  *  - resolves finalized markets on-chain once their end time has passed (pm-AMM rule)
  *  - posts price snapshots so storylines can chart price moves against news
+ *  - seals each new question's settlement recipe hash on Solana (memo), so it cannot change once open
  */
 import { signerClient, marketView, sdk, web3 } from "./pm.ts";
 import { startActionsServer } from "./actions.ts";
 import { payCombos } from "./payouts.ts";
+import { sealRecipes } from "./seal.ts";
 
 const ENGINE = process.env.ENGINE_URL ?? "http://127.0.0.1:8000";
 const TOKEN = process.env.KEEPER_TOKEN ?? "dev-keeper";
@@ -79,7 +81,8 @@ async function snapshot() {
 
 async function tick() {
   const payouts = () => payCombos(api, connection, kp, log);
-  for (const [name, fn] of [["payouts", payouts], ["create", createPending], ["resolve", resolvePending], ["snapshot", snapshot]] as const) {
+  const seal = () => sealRecipes(api, connection, kp, log);
+  for (const [name, fn] of [["payouts", payouts], ["seal", seal], ["create", createPending], ["resolve", resolvePending], ["snapshot", snapshot]] as const) {
     try { await fn(); } catch (e) { log(`${name} cycle error: ${explain(e)}`); }
   }
 }

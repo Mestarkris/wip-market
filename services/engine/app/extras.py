@@ -2,7 +2,7 @@
 
   daily     one featured question a day; its favourite option pays boosted odds, and every wallet gets one free pick
   cashout   sell an open bet back to the house before its events start, at today's odds less the edge
-  flash     BTC, ETH and SOL up or down over the next 15 minutes, settled from the CoinGecko spot price
+  flash     BTC, ETH and SOL up or down over the next 15 minutes, settled from the Coinbase, Kraken and CoinGecko median
 """
 import logging
 import math
@@ -50,7 +50,10 @@ def feature(db: Session, now: datetime | None = None) -> DailyFeature | None:
                                             Market.close_time > now + timedelta(hours=1),
                                             Market.close_time < now + timedelta(hours=36))).all()
     groups: dict[tuple[int, str], list[Market]] = {}
+    from .integrity import is_free_play
     for m in cands:
+        if is_free_play(m):
+            continue                     # the boost is real money, so it never lands on a free-play question
         groups.setdefault((m.story_id, m.group_title or ""), []).append(m)
     best = None
     for opts in groups.values():
@@ -133,7 +136,54 @@ def free_pick(db: Session, wallet: str, market_id: int, signature: str) -> FreeP
         raise ExtraError("The wallet signature does not match")
     if db.scalar(select(FreePick.id).where(FreePick.wallet == wallet, FreePick.day == row.day)):
         raise ExtraError("You already made today's free pick")
+    if not wallet_is_real(wallet):
+        raise ExtraError("Free picks need a wallet that has made at least one transaction on Solana devnet")
     fp = FreePick(wallet=wallet, day=row.day, market_id=market_id)
+    db.add(fp)
+    db.commit()
+    return fp
+
+
+_real: dict[str, bool] = {}
+
+
+def wallet_is_real(wallet: str) -> bool:
+    """A wallet must have made at least one devnet transaction to take free picks, so a thousand fresh keys
+    made by a script earn nothing. Cached once true."""
+    from .config import OFFLINE
+    if _real.get(wallet) or OFFLINE:
+        return True
+    from .combos import _rpc
+    try:
+        sigs = _rpc("getSignaturesForAddress", [wallet, {"limit": 1}]) or []
+    except Exception as exc:  # noqa: BLE001 - an RPC hiccup must not lock everyone out
+        log.info("wallet history check failed: %s", exc)
+        return True
+    _real[wallet] = bool(sigs)
+    return _real[wallet]
+
+
+def play_message(market_id: int) -> str:
+    return f"WIP MARKET free play #{market_id}"
+
+
+def free_play(db: Session, wallet: str, market_id: int, signature: str) -> FreePick:
+    """A points-only pick on a free-play question (Wikipedia readers): one per wallet per question."""
+    from .integrity import is_free_play
+    from .sigcheck import wallet_signed
+    m = db.get(Market, market_id)
+    if not m or not is_free_play(m):
+        raise ExtraError("That question takes real bets, not free picks")
+    if m.status != "live" or m.close_time <= utcnow():
+        raise ExtraError("This question has closed")
+    if not wallet_signed(wallet, play_message(market_id), signature):
+        raise ExtraError("The wallet signature does not match")
+    if not wallet_is_real(wallet):
+        raise ExtraError("Free picks need a wallet that has made at least one transaction on Solana devnet")
+    key = f"q{group_of(db, m)[0].id}"[:10]
+    if db.scalar(select(FreePick.id).where(FreePick.wallet == wallet, FreePick.day == key)):
+        raise ExtraError("You already made a free pick on this question")
+    fp = FreePick(wallet=wallet, day=key, market_id=market_id)
     db.add(fp)
     db.commit()
     return fp
@@ -141,7 +191,7 @@ def free_pick(db: Session, wallet: str, market_id: int, signature: str) -> FreeP
 
 def player_stats(picks: list[FreePick]) -> dict:
     """Points and streak: 10 points per correct pick; the streak counts correct picks back from the latest settled one."""
-    picks = sorted(picks, key=lambda f: f.day, reverse=True)
+    picks = sorted(picks, key=lambda f: f.created_at, reverse=True)
     results = [(f, _pick_result(f.market)) for f in picks]
     won = sum(1 for _, r in results if r == "won")
     lost = sum(1 for _, r in results if r == "lost")
@@ -261,20 +311,29 @@ def ensure_flash(db: Session, now: datetime | None = None) -> int:
             key = f"flash:{coin_id}:{close:%Y%m%dT%H%M}"
             if db.scalar(select(Market.id).where(Market.resolution_source.like(key + ":%"))):
                 continue
-            spot = prices.spot_usd(coin_id)
-            if not spot:
+            from . import integrity, oracle
+            reading, age = oracle.crypto_now(coin_id)
+            if reading.value is None or age > integrity.STALE_SECS:
                 continue
+            spot = reading.value
             story = story or flash_story(db)
             title = f"{ticker} at {close:%H:%M} UTC: higher or lower than {_fmt(spot)}?"
-            rules = (f"Settled from the CoinGecko {ticker}/USD spot price at the first check after {close:%H:%M} UTC "
-                     f"({prices.source_url(coin_id)}). Exactly {_fmt(spot)} is a push and stakes are returned. "
-                     "Betting closes 2 minutes before the deadline.")
+            rules = (f"Settled from the {ticker}/USD price at {close:%H:%M} UTC: the median of Coinbase and Kraken (the "
+                     "1-minute candle that opens at the deadline) and CoinGecko (its nearest 5-minute point), which must agree "
+                     f"within 0.5% or the round is void. The start price {_fmt(spot)} is the same median when the round opened. "
+                     "Exactly the start price is a push and stakes are returned. Odds follow the live price; betting closes "
+                     "2 minutes before the deadline.")
+            ms = []
             for label, side in (("Higher", "up"), ("Lower", "down")):
                 q = f"{title} ({label})"
-                db.add(Market(story_id=story.id, template="FLASH", question=q[:300], short_name=short_name(q),
-                              rules_text=rules, resolution_source=f"{key}:{spot:.8f}:{side}", close_time=close,
-                              initial_probability=0.5, probability_method="house_line", status="live", origin="house",
-                              prompt_version="flash@v1", group_title=title[:300], option_label=label))
+                ms.append(Market(story_id=story.id, template="FLASH", question=q[:300], short_name=short_name(q),
+                                 rules_text=rules, resolution_source=f"{key}:{spot:.8f}:{side}", close_time=close,
+                                 initial_probability=0.5, probability_method="house_line", status="live", origin="house",
+                                 prompt_version="flash@v2", group_title=title[:300], option_label=label))
+            if not integrity.stamp(ms):
+                log.info("flash %s skipped: too cheap to cheat (%s)", ticker, ms[0].cheat_label)
+                continue
+            db.add_all(ms)
             made += 1
     if made:
         db.commit()
@@ -283,17 +342,25 @@ def ensure_flash(db: Session, now: datetime | None = None) -> int:
 
 def flash_outcome(m: Market):
     """('yes'|'no', why, evidence), None while waiting, or 'void' on a push or missing data."""
+    from . import oracle
     _, coin_id, _, strike, side = m.resolution_source.split(":")
-    spot = prices.spot_after(coin_id, m.close_time)
-    if spot is None:
-        return "void" if utcnow() - m.close_time > timedelta(hours=2) else None
+    if m.prompt_version == "flash@v1":           # rounds opened before multi-source settlement keep their own rule
+        spot = prices.spot_after(coin_id, m.close_time)
+        if spot is None:
+            return "void" if utcnow() - m.close_time > timedelta(hours=2) else None
+        why, urls = f"CoinGecko spot was {_fmt(spot)} after the deadline", [prices.source_url(coin_id)]
+    else:
+        r = oracle.crypto_at(coin_id, m.close_time)
+        if r.status == "disagree":
+            return "void"
+        if r.value is None:
+            return "void" if utcnow() - m.close_time > timedelta(hours=2) else None
+        spot, why, urls = r.value, f"Price at {m.close_time:%H:%M} UTC: {r.text(_fmt)}", r.urls
     k = float(strike)
     if spot == k:
         return "void"
     up = spot > k
-    return ("yes" if up == (side == "up") else "no",
-            f"CoinGecko spot was {_fmt(spot)} after the deadline, against {_fmt(k)} at the start.",
-            [prices.source_url(coin_id)])
+    return ("yes" if up == (side == "up") else "no", f"{why}, against {_fmt(k)} at the start.", urls)
 
 
 def flash_open(db: Session) -> list[Market]:

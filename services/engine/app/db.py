@@ -108,6 +108,12 @@ class Market(Base):
     # multi-option questions: each option is its own binary market sharing a group title
     group_title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     option_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # integrity: what it would cost to cheat this question, and the hash of its settlement recipe sealed on Solana
+    cheat_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cheat_label: Mapped[str] = mapped_column(String(200), default="")
+    recipe_hash: Mapped[str] = mapped_column(String(64), default="")
+    seal_sig: Mapped[str] = mapped_column(String(120), default="")
+    sealed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     story: Mapped[Story] = relationship(back_populates="markets")
@@ -201,7 +207,18 @@ class FreePick(Base):
     __table_args__ = (UniqueConstraint("wallet", "day"),)
 
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False, "timeout": 15} if DATABASE_URL.startswith("sqlite") else {})
+
+if DATABASE_URL.startswith("sqlite:///"):
+    from sqlalchemy import event
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_wal(conn, _):
+        # WAL lets the site keep reading while the worker writes; busy_timeout waits instead of failing
+        cur = conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=15000")
+        cur.close()
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
@@ -209,7 +226,9 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 _ADDED_COLUMNS = {
     "stories": {"image_url": "VARCHAR(1000) DEFAULT ''"},
     "articles": {"image_url": "VARCHAR(1000) DEFAULT ''"},
-    "markets": {"group_title": "VARCHAR(300)", "option_label": "VARCHAR(120)"},
+    "markets": {"group_title": "VARCHAR(300)", "option_label": "VARCHAR(120)", "cheat_usd": "FLOAT",
+                "cheat_label": "VARCHAR(200) DEFAULT ''", "recipe_hash": "VARCHAR(64) DEFAULT ''",
+                "seal_sig": "VARCHAR(120) DEFAULT ''", "sealed_at": "DATETIME"},
 }
 
 
