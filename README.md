@@ -13,6 +13,28 @@ AMM, deployed by PREDICT/Spark).
 Built for the Solana Foundation *Perps and Prediction Markets* hackathon (Prediction Markets: new market
 designs, AMMs, resolution and oracles, tools for creating markets). Devnet only, test USDC.
 
+## Can this be rigged? The cost to cheat comes first
+Every prediction market has a weak spot: the number that settles it. WIP Market works out what it would cost to
+cheat a question before that question takes a dollar.
+- **Cost to cheat on every question:** when a question opens, the engine estimates what it would cost to move its
+  answer. For a coin it reads the live order books on Coinbase and Kraken and adds up the buying needed to push the
+  price across the line on both at once (`oracle.push_cost`). Money only rides on questions that cost at least
+  **1,000× the top payout** to rig (`CHEAT_MULTIPLE`, `COMBO_MAX_PAYOUT`). Each question page shows the figure under
+  "Can this be rigged?".
+- **Free play where cheating is cheap:** Wikipedia page views can be faked by a script, so those questions are
+  points only, never money. Picks are signed by the wallet.
+- **Sources that must agree:** prices, closes and scores are settled from the median of independent sources
+  (crypto: Coinbase, Kraken, CoinGecko; stocks: Yahoo, Nasdaq; football: ESPN, cross-checked with TheSportsDB).
+  If they differ by more than 0.5% the reading is "disagree" and the question is void (`oracle.consensus`).
+- **Sealed rules:** each question's settlement recipe (canonical JSON) is hashed with SHA-256 and written to Solana
+  in a memo (`wip-seal:v1`) by the keeper when it opens. The question page re-hashes the recipe in your browser and
+  links to the transaction, so nobody, the house included, can change how an open question settles.
+- **Odds that pause when stale:** crypto odds follow the live price, and betting stops when that price is more
+  than 30 seconds old.
+
+Code: `services/engine/app/integrity.py`, `services/engine/app/oracle.py`, `packages/keeper/src/seal.ts`,
+`Verify` in `apps/web/src/pages/Question.tsx`.
+
 ## What works today
 - **Odds on every story, built from the story:** the team's next game at the bookmaker's line, a company's next
   close, a coin's price, or who gets more Wikipedia readers tomorrow, each settled automatically from ESPN, Yahoo,
