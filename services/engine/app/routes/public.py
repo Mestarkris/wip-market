@@ -1,12 +1,12 @@
 """Stories, markets, sources and disputes: what anyone can read."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, exists, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import resolver
+from .. import cache, resolver
 from ..config import llm_provider
-from ..db import Combo, ComboLeg, Market, PriceSnapshot, Source, Story
+from ..db import Combo, ComboLeg, Market, PriceSnapshot, SessionLocal, Source, Story
 from ..deps import get_db
 from ..deps import market_or_404 as _market
 from ..serialize import iso, market_out, resolution_out, source_out, story_out
@@ -20,9 +20,7 @@ def health():
     return {"ok": True, "drafter": llm_provider() if llm_provider() != "none" else "rules"}
 
 
-@router.get("/stories")
-def list_stories(category: str | None = None, limit: int = 50, with_markets_only: bool = False,
-                 db: Session = Depends(get_db)):
+def _stories(category: str | None, limit: int, with_markets_only: bool):
     # stories you can still bet on come first, so a burst of fresh headlines never pushes them out of the list
     bettable = exists().where(Market.story_id == Story.id, Market.status.in_(("live", "approved", "locked")))
     q = (select(Story).where(Story.status == "active").order_by(desc(bettable), desc(Story.updated_at)).limit(min(limit, 200))
@@ -31,10 +29,22 @@ def list_stories(category: str | None = None, limit: int = 50, with_markets_only
                   selectinload(Story.markets).selectinload(Market.resolution)))
     if category:
         q = q.where(Story.category == category)
-    stories = [story_out(s) for s in db.scalars(q).all()]
+    with SessionLocal() as db:
+        stories = [story_out(s) for s in db.scalars(q).all()]
     if with_markets_only:
         stories = [s for s in stories if s["markets"]]
     return stories
+
+
+STORIES_KEY = "stories:None:50:False"
+cache.register(STORIES_KEY, lambda: _stories(None, 50, False))
+
+
+@router.get("/stories")
+def list_stories(request: Request, category: str | None = None, limit: int = 50, with_markets_only: bool = False):
+    # kept ready and rebuilt in the background (see cache.py): readers never wait for the database
+    key = f"stories:{category}:{limit}:{with_markets_only}"
+    return cache.respond(request, key, 45, lambda: _stories(category, limit, with_markets_only))
 
 
 @router.get("/stories/{story_id}")
@@ -45,11 +55,22 @@ def get_story(story_id: int, db: Session = Depends(get_db)):
     return story_out(s, full=True)
 
 
+def _markets(statuses: tuple[str, ...]):
+    with SessionLocal() as db:
+        ms = db.scalars(select(Market).where(Market.status.in_(statuses)).order_by(desc(Market.created_at))
+                        .options(selectinload(Market.story), selectinload(Market.claim_source),
+                                 selectinload(Market.resolution))).all()
+        return [market_out(m, with_story=True) for m in ms]
+
+
 @router.get("/markets")
-def list_markets(status: str = "live", db: Session = Depends(get_db)):
-    statuses = status.split(",")
-    ms = db.scalars(select(Market).where(Market.status.in_(statuses)).order_by(desc(Market.created_at))).all()
-    return [market_out(m, with_story=True) for m in ms]
+def list_markets(request: Request, status: str = "live"):
+    statuses = tuple(sorted(status.split(",")))
+    return cache.respond(request, "markets:" + ",".join(statuses), 45, lambda: _markets(statuses))
+
+
+for _st in (("live",), ("live", "proposed")):
+    cache.register("markets:" + ",".join(_st), lambda _st=_st: _markets(_st))
 
 
 @router.get("/markets/{market_id}")

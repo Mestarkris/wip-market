@@ -242,3 +242,8 @@ def init_db() -> None:
             for name, ddl in cols.items():
                 if name not in have:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+        # The feed sorts stories by whether they have open questions and loads each story's questions and articles.
+        # Without these, that is a full scan of every question for every story (seconds on a small server).
+        for name, target in (("ix_markets_story_status", "markets (story_id, status)"), ("ix_markets_status", "markets (status)"),
+                             ("ix_articles_story", "articles (story_id)"), ("ix_stories_status_updated", "stories (status, updated_at)")):
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {target}"))

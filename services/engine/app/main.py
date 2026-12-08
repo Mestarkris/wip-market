@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import extras, integrity, resolver
+from . import cache, extras, integrity, resolver
 from .config import CORS_ORIGINS, INGEST_INTERVAL_SECS
 from .db import SessionLocal, init_db
 from .deps import get_db  # noqa: F401  (re-exported for tests and scripts)
@@ -20,8 +20,12 @@ log = logging.getLogger("wip.api")
 
 
 
+WARM = ("stories:None:50:False", "markets:live", "markets:live,proposed", "flash")
+
+
 def _worker(stop: threading.Event):
     last_news = 0.0
+    cache.warm(WARM)            # ready before the first reader arrives
     while not stop.is_set():
         try:
             with SessionLocal() as db:
@@ -36,6 +40,8 @@ def _worker(stop: threading.Event):
                         log.exception("extras step failed")
                         db.rollback()
                 resolver.run_resolution_cycle(db)
+            # keep the heavy lists ready, so no reader ever waits for them to be built
+            cache.warm(WARM)
         except Exception:
             log.exception("worker cycle failed")
         stop.wait(30)

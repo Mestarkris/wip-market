@@ -3,6 +3,7 @@ import os
 os.environ["WIP_NO_DOTENV"] = "1"   # tests ignore the developer .env
 
 os.environ["DATABASE_URL"] = "sqlite://"   # in-memory per process
+os.environ["READ_CACHE"] = "0"             # reads go straight to the database in tests
 os.environ["WORKER"] = "0"
 os.environ.setdefault("WIP_DISABLE_CLAUDE", "1")
 os.environ.setdefault("WIP_OFFLINE", "1")

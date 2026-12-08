@@ -1,10 +1,11 @@
 """Question of the day, free picks, the players' table and flash rounds."""
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import extras
+from .. import cache, extras
+from ..db import SessionLocal
 from ..deps import PUBKEY as _PUBKEY
 from ..deps import get_db
 from ..serialize import market_out
@@ -74,7 +75,15 @@ def players(db: Session = Depends(get_db)):
 
 
 # ---------- flash ----------
+def _flash():
+    with SessionLocal() as db:
+        return {"open": [market_out(m) for m in extras.flash_open(db)],
+                "recent": [market_out(m) for m in extras.flash_recent(db)]}
+
+
+cache.register("flash", _flash)
+
+
 @router.get("/flash")
-def flash(db: Session = Depends(get_db)):
-    return {"open": [market_out(m) for m in extras.flash_open(db)],
-            "recent": [market_out(m) for m in extras.flash_recent(db)]}
+def flash(request: Request):
+    return cache.respond(request, "flash", 10, _flash)
