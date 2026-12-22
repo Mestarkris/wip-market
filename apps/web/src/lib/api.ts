@@ -89,26 +89,29 @@ let answered = false;
 
 /** The live answer, or the same thing from the saved copy of the news when the engine is down or too slow. */
 async function liveOrSaved<T>(path: string, pick: (stories: StoryT[]) => T | undefined): Promise<T> {
-  const live = req<T>(path, { signal: AbortSignal.timeout(LIVE_WAIT_MS) }).then((v) => {
+  const live = req<T>(path, { signal: AbortSignal.timeout(LIVE_WAIT_MS) });
+  live.catch(() => {});      // it may fail after the saved copy is already on screen
+  const useLive = async () => {
+    const v = await live;
     answered = true;
     useSavedNews.setState({ at: null });
     return v;
-  });
+  };
   const late = Symbol();
   const wait = new Promise<typeof late>((r) => setTimeout(() => r(late), answered ? LIVE_WAIT_MS : FIRST_WAIT_MS));
   try {
     const first = await Promise.race([live, wait]);
-    if (first !== late) return first as T;
+    if (first !== late) return await useLive();
   } catch { forgetEngineUrl(); }
   try {
     const r = await fetch(SAVED_NEWS, { signal: AbortSignal.timeout(15_000) });
     const saved = await r.json() as { saved_at: string; stories: StoryT[] };
     const found = pick(saved.stories);
-    if (found === undefined) return live;
+    if (found === undefined) return await useLive();
     answered = true;
     useSavedNews.setState({ at: saved.saved_at });
     return found;
-  } catch { return live; }
+  } catch { return useLive(); }
 }
 
 /** How often to ask again: sooner while the saved copy is on screen, so live prices return quickly. */
