@@ -1,11 +1,13 @@
 export const ENGINE_URL = (import.meta.env.VITE_ENGINE_URL as string) || "http://127.0.0.1:8000";
 
 /**
- * The engine runs behind a free Cloudflare quick tunnel whose address changes when it restarts. scripts/tunnel.sh
+ * The engine runs behind a free Cloudflare quick tunnel whose address changes when it restarts. scripts/serve-public.sh
  * publishes the current address to engine-url.txt on the repo's `engine` branch, and the site reads it at startup, so neither
  * website needs a rebuild. The address baked in at build time is the fallback.
  */
 const ENGINE_FILE = "https://raw.githubusercontent.com/Mestarkris/wip-market/engine/engine-url.txt";
+/** A copy of the news, saved every 30 minutes by scripts/publish_snapshot.py. Shown while the engine cannot be reached. */
+export const SAVED_NEWS = "https://raw.githubusercontent.com/Mestarkris/wip-market/snapshot/stories.json";
 let engine: Promise<string> | null = null;
 
 export function engineUrl(): Promise<string> {

@@ -1,4 +1,6 @@
 """Stories, markets, sources and disputes: what anyone can read."""
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, exists, func, select
@@ -15,9 +17,13 @@ router = APIRouter()
 
 
 # ---------- public ----------
+news_read_at = time.time()      # when the worker last finished a round of news (set in main.py)
+
+
 @router.get("/health")
 def health():
-    return {"ok": True, "drafter": llm_provider() if llm_provider() != "none" else "rules"}
+    # news_age_secs: scripts/serve-public.sh restarts the engine when this grows too old
+    return {"ok": True, "news_age_secs": int(time.time() - news_read_at), "drafter": llm_provider() if llm_provider() != "none" else "rules"}
 
 
 def _stories(category: str | None, limit: int, with_markets_only: bool):
@@ -36,8 +42,8 @@ def _stories(category: str | None, limit: int, with_markets_only: bool):
     return stories
 
 
-STORIES_KEY = "stories:None:50:False"
-cache.register(STORIES_KEY, lambda: _stories(None, 50, False))
+STORIES_KEY = "stories:None:150:False"      # exactly what the website asks for (apps/web/src/lib/api.ts)
+cache.register(STORIES_KEY, lambda: _stories(None, 150, False))
 
 
 @router.get("/stories")

@@ -141,7 +141,7 @@ settings; the engine and keeper both read it.
 | Database | SQLite file | or Neon free Postgres |
 | Web hosting | Vercel Hobby / Cloudflare Pages | static Vite build (`npm run web:build`) |
 | Web hosting (live) | GitHub Pages | built by `.github/workflows/pages.yml` |
-| Engine + keeper | your own machine + Cloudflare quick tunnels | `scripts/serve-public.sh` starts everything and redeploys the web app; no account |
+| Engine + keeper | your own machine + Cloudflare quick tunnels | `scripts/serve-public.sh install` keeps everything running and restarts it at boot; no account |
 
 See [docs/HOSTING.md](docs/HOSTING.md) for the step-by-step.
 

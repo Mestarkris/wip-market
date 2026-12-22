@@ -16,11 +16,10 @@ from .pipeline import run_news_cycle
 from .routes import admin, bets, keeper, play, public
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)      # one line per feed per round filled the disk
 log = logging.getLogger("wip.api")
 
-
-
-WARM = ("stories:None:50:False", "markets:live", "markets:live,proposed", "flash")
+WARM = (public.STORIES_KEY, "markets:live", "markets:live,proposed", "flash")
 
 
 def _worker(stop: threading.Event):
@@ -31,7 +30,7 @@ def _worker(stop: threading.Event):
             with SessionLocal() as db:
                 if time.time() - last_news >= INGEST_INTERVAL_SECS:
                     run_news_cycle(db)
-                    last_news = time.time()
+                    last_news = public.news_read_at = time.time()
                 for step in (lambda: extras.ensure_flash(db), lambda: extras.feature(db),
                              lambda: integrity.backfill(db), lambda: integrity.refresh_live(db)):
                     try:

@@ -14,11 +14,11 @@ tunnels, which need no account.
 cp .env.example .env      # once; set random ADMIN_TOKEN and KEEPER_TOKEN (the script refuses defaults)
 ```
 ```bash
-scripts/serve-public.sh
+scripts/serve-public.sh install
 ```
-It starts the engine (with the background news/resolution worker), the keeper and Blinks server, and two
-quick tunnels. Then it sets the `ENGINE_URL` repo variable and redeploys the web app so it talks to the new
-engine URL. Logs go to `.run/`. Stop everything with `scripts/serve-public.sh stop`.
+It installs a systemd user service that starts at boot and keeps the engine (with the background news worker), the
+keeper and Blinks server, and two quick tunnels running. `scripts/serve-public.sh status` shows what is up; `stop`
+stops it. Logs go to `.run/`.
 Requirements: `cloudflared` (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
 and `gh` signed in to the repository owner.
 
@@ -51,6 +51,12 @@ as a mirror. To deploy both after a web change: `scripts/deploy-web.sh` (or `scr
 ## Engine address
 
 The engine runs on this machine behind a free Cloudflare quick tunnel, whose address changes when it restarts.
-`scripts/serve-public.sh` writes the current address to `engine-url.txt` on the repo's `engine` branch, and both
-websites read that file when they load, so nothing needs rebuilding. `scripts/serve-public.sh watch` also restarts
-the engine or the tunnel if either stops answering, and republishes the address.
+The service checks everything every 20 seconds and restarts what stops answering, including an engine that has read no
+news for 30 minutes. It writes a new address to `engine-url.txt` on the repo's `engine` branch only once that address
+answers from outside; both websites read that file, so nothing needs rebuilding.
+
+## Saved copy of the news
+
+Every 30 minutes `scripts/publish_snapshot.py` saves the stories to the `snapshot` branch (one commit, replaced each
+time). When the engine cannot be reached, the websites show that copy with a note saying when it was saved, and return to
+live data by themselves.

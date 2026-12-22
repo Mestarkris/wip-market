@@ -32,6 +32,17 @@ jobs:
           VITE_ENGINE_URL: ${{ vars.ENGINE_URL }}
           VITE_SOLANA_RPC_URL: ${{ vars.SOLANA_RPC_URL || 'https://api.devnet.solana.com' }}
         run: npx vite build && cp dist/index.html dist/404.html   # 404.html = SPA fallback for deep links
+      - name: Build for Vercel   # same site at the root path; scripts/deploy-web.sh downloads and uploads it
+        working-directory: apps/web
+        env:
+          VITE_BASE: /
+          VITE_ENGINE_URL: ${{ vars.ENGINE_URL }}
+        run: npx tsc -b && npx vite build --outDir dist-vercel && cp vercel.json dist-vercel/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vercel-site
+          path: apps/web/dist-vercel
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist

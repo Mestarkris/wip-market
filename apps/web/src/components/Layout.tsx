@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { LayoutGrid, Newspaper, Plus, Radio, Receipt, Shield, Ticket, Trophy, type LucideIcon } from "lucide-react";
 import { CATEGORIES } from "../lib/categories";
-import { api } from "../lib/api";
+import { api, useSavedNews } from "../lib/api";
 import { useBalances, useWallet } from "../lib/hooks";
 import { FAUCET_URL, USDC_MINT } from "../lib/config";
 import { usd } from "../lib/format";
@@ -31,6 +31,18 @@ function useOpenCounts() {
     total += n;
   }
   return { counts, total };
+}
+
+/** Shown while the page runs on the saved copy of the news. It leaves by itself once the engine answers again. */
+function SavedNewsNote() {
+  const at = useSavedNews((s) => s.at);
+  if (!at) return null;
+  const when = new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return (
+    <p role="status" className="mb-6 rounded-xl bg-panel px-4 py-3 text-sm text-ink-2">
+      <span className="font-semibold text-ink">Showing the news as of {when}.</span> Live prices and betting are reconnecting, and this page updates by itself
+    </p>
+  );
 }
 
 function Faucet({ compact }: { compact?: boolean }) {
@@ -168,7 +180,7 @@ export function Layout() {
               </div>
             </div>
           </header>
-          <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 pb-28 sm:px-6 lg:pb-12"><Outlet /></main>
+          <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 pb-28 sm:px-6 lg:pb-12"><SavedNewsNote /><Outlet /></main>
           <footer className="border-t border-line pb-16 lg:pb-0">
             <p className="mx-auto max-w-[1480px] px-4 py-6 text-xs text-muted sm:px-6">
               Solana devnet, test USDC only. Bets are paid automatically by the house wallet. News from public RSS feeds; results from ESPN, Yahoo Finance, CoinGecko and Wikipedia

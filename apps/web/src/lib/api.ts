@@ -1,4 +1,5 @@
-import { engineUrl, forgetEngineUrl } from "./config";
+import { create } from "zustand";
+import { engineUrl, forgetEngineUrl, SAVED_NEWS } from "./config";
 
 export type SourceT = { id: number; handle: string; name: string; calls: number; correct: number; score: number };
 export type ResolutionT = {
@@ -80,9 +81,34 @@ async function req<T>(path: string, init: RequestInit = {}, token?: string): Pro
   return res.json() as Promise<T>;
 }
 
+/** When the news on screen is the saved copy, the time it was saved; null while the engine answers. */
+export const useSavedNews = create<{ at: string | null }>(() => ({ at: null }));
+const LIVE_WAIT_MS = 10_000;
+
+/** The live answer, or the same thing from the saved copy of the news when the engine is down or too slow. */
+async function liveOrSaved<T>(path: string, pick: (stories: StoryT[]) => T | undefined): Promise<T> {
+  try {
+    const live = await req<T>(path, { signal: AbortSignal.timeout(LIVE_WAIT_MS) });
+    useSavedNews.setState({ at: null });
+    return live;
+  } catch (e) {
+    forgetEngineUrl();
+    try {
+      const r = await fetch(SAVED_NEWS, { signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) throw e;
+      const saved = await r.json() as { saved_at: string; stories: StoryT[] };
+      const found = pick(saved.stories);
+      if (found === undefined) throw e;
+      useSavedNews.setState({ at: saved.saved_at });
+      return found;
+    } catch { throw e; }
+  }
+}
+
 export const api = {
-  stories: (category?: string) => req<StoryT[]>(`/stories?limit=150${category ? `&category=${category}` : ""}`),
-  story: (id: number) => req<StoryT>(`/stories/${id}`),
+  stories: (category?: string) => liveOrSaved<StoryT[]>(`/stories?limit=150${category ? `&category=${category}` : ""}`,
+    (all) => category ? all.filter((s) => s.category === category) : all),
+  story: (id: number) => liveOrSaved<StoryT>(`/stories/${id}`, (all) => all.find((s) => s.id === id)),
   markets: (status = "live") => req<MarketT[]>(`/markets?status=${status}`),
   market: (id: number) => req<MarketDetailT>(`/markets/${id}`),
   leaderboard: () => req<SourceT[]>("/sources/leaderboard"),
