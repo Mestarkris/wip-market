@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, type MarketT, type StoryT } from "../lib/api";
+import { api, newsRefresh, type MarketT, type StoryT } from "../lib/api";
 import { useOnchainMarkets } from "../lib/hooks";
 import { decodeSlip, useSlip } from "../lib/slip";
 import { isOpen } from "../components/MarketCard";
@@ -132,7 +132,7 @@ export function Feed() {
   const [sort, setSort] = useState<Sort>("trending");
   const stats = useStats().data;
   useEffect(() => setMore(false), [cat]);
-  const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: 30_000 });
+  const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: newsRefresh });
   const all = useMemo(() => stories.data ?? [], [stories.data]);
   useSharedSlip(all);
 

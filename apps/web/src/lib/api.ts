@@ -84,26 +84,35 @@ async function req<T>(path: string, init: RequestInit = {}, token?: string): Pro
 /** When the news on screen is the saved copy, the time it was saved; null while the engine answers. */
 export const useSavedNews = create<{ at: string | null }>(() => ({ at: null }));
 const LIVE_WAIT_MS = 10_000;
+const FIRST_WAIT_MS = 2_500;      // a first visit has an empty page, so it reaches for the saved copy sooner
+let answered = false;
 
 /** The live answer, or the same thing from the saved copy of the news when the engine is down or too slow. */
 async function liveOrSaved<T>(path: string, pick: (stories: StoryT[]) => T | undefined): Promise<T> {
-  try {
-    const live = await req<T>(path, { signal: AbortSignal.timeout(LIVE_WAIT_MS) });
+  const live = req<T>(path, { signal: AbortSignal.timeout(LIVE_WAIT_MS) }).then((v) => {
+    answered = true;
     useSavedNews.setState({ at: null });
-    return live;
-  } catch (e) {
-    forgetEngineUrl();
-    try {
-      const r = await fetch(SAVED_NEWS, { signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) throw e;
-      const saved = await r.json() as { saved_at: string; stories: StoryT[] };
-      const found = pick(saved.stories);
-      if (found === undefined) throw e;
-      useSavedNews.setState({ at: saved.saved_at });
-      return found;
-    } catch { throw e; }
-  }
+    return v;
+  });
+  const late = Symbol();
+  const wait = new Promise<typeof late>((r) => setTimeout(() => r(late), answered ? LIVE_WAIT_MS : FIRST_WAIT_MS));
+  try {
+    const first = await Promise.race([live, wait]);
+    if (first !== late) return first as T;
+  } catch { forgetEngineUrl(); }
+  try {
+    const r = await fetch(SAVED_NEWS, { signal: AbortSignal.timeout(15_000) });
+    const saved = await r.json() as { saved_at: string; stories: StoryT[] };
+    const found = pick(saved.stories);
+    if (found === undefined) return live;
+    answered = true;
+    useSavedNews.setState({ at: saved.saved_at });
+    return found;
+  } catch { return live; }
 }
+
+/** How often to ask again: sooner while the saved copy is on screen, so live prices return quickly. */
+export const newsRefresh = () => (useSavedNews.getState().at ? 8_000 : 30_000);
 
 export const api = {
   stories: (category?: string) => liveOrSaved<StoryT[]>(`/stories?limit=150${category ? `&category=${category}` : ""}`,

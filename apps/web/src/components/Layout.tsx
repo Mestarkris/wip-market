@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { LayoutGrid, Newspaper, Plus, Radio, Receipt, Shield, Ticket, Trophy, type LucideIcon } from "lucide-react";
 import { CATEGORIES } from "../lib/categories";
-import { api, useSavedNews } from "../lib/api";
+import { api, newsRefresh, useSavedNews } from "../lib/api";
 import { useBalances, useWallet } from "../lib/hooks";
 import { FAUCET_URL, USDC_MINT } from "../lib/config";
 import { usd } from "../lib/format";
@@ -22,7 +22,7 @@ const WALLET_LABELS = {
 
 /** Open questions per category, from the same stories query the feed uses. */
 function useOpenCounts() {
-  const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: 30_000 });
+  const stories = useQuery({ queryKey: ["stories"], queryFn: () => api.stories(), refetchInterval: newsRefresh });
   const counts = new Map<string, number>();
   let total = 0;
   for (const s of stories.data ?? []) {
